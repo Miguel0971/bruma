@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bruma — Combate e Evolução</title>
+<title>Bruma</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;500;700&display=swap" rel="stylesheet">
 <style>
@@ -106,7 +106,54 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
 #lvBanner.on{opacity:1}
 #lvBanner b{display:block;font-size:34px;font-weight:700;color:#fff}
 #lvBanner span{display:block;font-size:14px;color:#cfe3ff;max-width:560px;margin-top:6px}
-@media(max-width:700px){.evo{display:none}.keys{display:none}.ctl{grid-template-columns:1fr}.card h1{font-size:38px}.obj{width:220px;font-size:12px}}
+/* Etapa 4: tela inicial, pausa, resumo, dicas, queda, som */
+body.title #hud,body.summary #hud{opacity:0}
+#summary .card h1{font-size:56px}
+#hud{transition:opacity .6s}
+#overlay,#summary{place-items:center start;cursor:default;padding:0 0 0 7vw;
+  background:linear-gradient(90deg,rgba(8,10,15,.86) 0%,rgba(8,10,15,.62) 34%,rgba(8,10,15,.12) 70%,rgba(8,10,15,0) 100%)}
+#summary{position:fixed;inset:0;display:none}
+#summary.on{display:grid}
+.card{max-width:560px}
+.kicker{color:var(--steel);font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:10px}
+.card h1{font-size:76px;letter-spacing:-.01em;font-weight:700}
+body.paused .card h1{font-size:52px}
+.btns{display:flex;gap:10px;margin:4px 0 18px}
+button.go,button.ghost{font:inherit;border:0;cursor:pointer;padding:12px 22px;border-radius:10px;font-weight:700;font-size:16px}
+button.go{background:var(--steel);color:#08111f}
+button.go:hover{background:#79bbff}
+button.ghost{background:rgba(255,255,255,.1);color:var(--ink);font-weight:500;display:none}
+body.paused button.ghost,#summary button.ghost{display:inline-block}
+button.ghost:hover{background:rgba(255,255,255,.18)}
+.opts{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;font-size:14px;color:#c8d2e2;margin-bottom:16px}
+.opts label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.opts input[type=range]{width:130px;accent-color:var(--steel)}
+.opts input[type=checkbox]{accent-color:var(--steel)}
+.dim{color:var(--dim)}
+details{color:#c8d2e2;font-size:14px}
+details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 28px;margin:6px 0 22px}
+.sgrid div span{display:block;color:var(--dim);font-size:13px}
+.sgrid div b{font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.keys{display:none}
+#hints{position:absolute;right:16px;bottom:16px;width:330px;opacity:0;transform:translateY(10px);transition:opacity .35s,transform .35s;font-size:13px}
+#hints.on{opacity:1;transform:none}
+#hints small{color:var(--steel);text-transform:uppercase;letter-spacing:.1em;font-size:11px}
+#hints small b{color:var(--ink);text-transform:none;letter-spacing:0;font-size:13px}
+#hints p{margin:6px 0 0;color:#d5dde9}
+#hints kbd,#fall kbd{font:inherit;font-weight:500;color:#fff;background:rgba(255,255,255,.14);border-radius:5px;padding:0 6px}
+#fall{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;display:none;padding:18px 24px}
+#fall.on{display:block}
+#fall b{font-size:22px}
+#fall p{margin:8px 0 4px;color:#d5dde9}
+#fall small{color:var(--steel)}
+#sndBtn{position:absolute;left:286px;top:44px;pointer-events:auto;display:flex;align-items:center;gap:6px;background:var(--glass);border:0;border-radius:10px;padding:7px 10px;color:var(--dim);font:12px Sora,system-ui,sans-serif;cursor:pointer}
+#sndBtn svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sndBtn svg path:first-child{fill:var(--ink)}
+#sndBtn .x{display:none}
+#sndBtn.off .x{display:inline}
+#sndBtn.off .w{display:none}
+@media(max-width:700px){.evo{display:none}#sndBtn{left:16px}.card h1{font-size:48px}#overlay,#summary{padding:16px}.keys{display:none}.ctl{grid-template-columns:1fr}.card h1{font-size:38px}.obj{width:220px;font-size:12px}}
 </style>
 <script type="importmap">
 {"imports":{
@@ -119,7 +166,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 3 · Combate e Evolução</small></div>
+  <div class="brand">BRUMA<small>Etapa 4 · Versão final</small></div>
   <div class="panel evo" id="evo">
     <div class="row"><b id="evoName">Nível 1 · Bruma Jovem</b><span id="evoKills">0 abates</span></div>
     <div class="bar evob"><i id="evoB"></i></div>
@@ -173,12 +220,23 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
     <div><kbd>X</kbd><span>Estilhaço de Aço</span></div>
   </div>
   <div id="toast"></div>
+  <button id="sndBtn" title="Som (M)" aria-label="Som"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg><span>M</span></button>
+  <div id="hints" class="panel"><small>Dica · <b id="hintTitle"></b></small><p id="hintText"></p></div>
+  <div id="fall" class="panel"><b>Você caiu no abismo</b><p><kbd>R</kbd> reiniciar fase no último checkpoint · <span id="fallT"></span></p><small id="fallLv"></small></div>
 </div>
 
 <div id="overlay">
   <div class="card">
-    <h1>Bruma</h1>
-    <p>Etapa 3: Guardas Inquisidores e Brutos Blindados patrulham a arena e a Torre de Testes. Arranque lanças com um puxão, empurre guardas pela armadura contra paredes e abismos, arremesse metal pesado (p = m·v) e chicoteie inimigos vulneráveis com os braços. Absorva a essência dos derrotados para evoluir: 2 abates → Espectro Denso, 5 abates → Soberano das Brumas.</p>
+    <div class="kicker" id="ovKicker">Uma criatura de bruma e aço</div>
+    <h1 id="ovTitle">Bruma</h1>
+    <p id="ovSub">Empurre e puxe metais com ação e reação reais, disperse-se pelas grades, agarre o mundo com braços de bruma e absorva os Guardas Inquisidores da Torre de Testes para evoluir.</p>
+    <div class="btns"><button class="go" id="goBtn">Carregando…</button><button class="ghost" id="restartBtn">Reiniciar fase · R</button></div>
+    <div class="opts">
+      <label class="vol">Volume <input type="range" id="volR" min="0" max="100" value="70"></label>
+      <label><input type="checkbox" id="muteC"> Mudo <span class="dim">(M)</span></label>
+      <label><input type="checkbox" id="shakeC" checked> Tremor de tela</label>
+    </div>
+    <details><summary>Controles</summary>
     <div class="ctl">
       <div><kbd>WASD</kbd>mover</div>
       <div><kbd>Mouse</kbd>girar câmera</div>
@@ -188,16 +246,27 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
       <div><kbd>Roda do mouse</kbd>encurta / alonga os braços</div>
       <div><kbd>Shift (segurar)</kbd>dispersar em bruma (10 kg)</div>
       <div><kbd>Espaço</kbd>salto / impulso de bruma</div>
-      <div><kbd>E (segurar)</kbd>compactar até 140 kg</div>
+      <div><kbd>E (segurar)</kbd>compactar (140 kg; 300 kg no nível 3)</div>
       <div><kbd>Q (segurar)</kbd>aliviar até 25 kg</div>
       <div><kbd>F ou botão do meio</kbd>travar alvo</div>
-      <div><kbd>R</kbd>voltar ao checkpoint</div>
+      <div><kbd>R</kbd>reiniciar fase (checkpoint)</div>
       <div><kbd>T</kbd>reiniciar puzzles · <kbd style="min-width:0">Esc</kbd> pausa</div>
       <div><kbd>G (segurar)</kbd>chicote: braço extra na mira</div>
       <div><kbd>X</kbd>Estilhaço de Aço (nível 2+)</div>
+      <div><kbd>M</kbd>som ligado / mudo</div>
     </div>
-    <span class="go" id="goBtn">Carregando…</span>
+    </details>
     <div id="err"></div>
+  </div>
+</div>
+
+<div id="summary">
+  <div class="card">
+    <div class="kicker">Torre de Testes · concluída</div>
+    <h1>A torre silenciou</h1>
+    <p id="sumLead"></p>
+    <div class="sgrid" id="sumGrid"></div>
+    <div class="btns"><button class="go" id="sumGo">Continuar explorando</button><button class="ghost" id="sumAgain">Jogar de novo</button></div>
   </div>
 </div>
 
@@ -562,6 +631,7 @@ function resolve(A, B, n, depth) {
   const vn = _rv.dot(n);
   if (vn >= 0) return;
   onImpact(A, B, -vn, n); // Etapa 3: dano por impacto (p = m·v)
+  contactSound(A, B, -vn); // Etapa 4: som de colisão + tremor
   const e = vn < -2 ? Math.max(A.rest, B.rest) : 0;
   const jn = -(1 + e) * vn / iS;
   A.vel.addScaledVector(n, -jn * iA);
@@ -638,8 +708,10 @@ function physicsStep(dt) {
 }
 
 // Raycast no mundo (estáticos e, opcionalmente, dinâmicos)
+// Opções de raycast pré-alocadas (evita criar objetos a cada chamada no laço)
+const OPT_NONE = {}, OPT_DYN = { dynamic: true }, OPT_GRATE = { skipGrate: true };
 const hitInfo = { t: 0, point: new V3(), normal: new V3(), body: null, box: null };
-function raycast(o, d, maxT, opt = {}) {
+function raycast(o, d, maxT, opt = OPT_NONE) {
   let best = maxT, hb = null, hs = null;
   for (const S of statics) {
     if (opt.skipGrate && S.grate) continue;
@@ -771,6 +843,7 @@ function updateButtons() {
     B.s.mesh.position.y = B.pressed ? 0.03 : 0.12;
     B.s.mesh.material.color.setHex(B.pressed ? 0x4fd18b : 0xe2574c);
     B.s.mesh.material.emissive.setHex(B.pressed ? 0x4fd18b : 0xe2574c);
+    if (B.pressed !== was) sound.ui(B.pressed);
     if (B.pressed !== was) toast(B.pressed ? 'Botão pressionado: passagem principal aberta' : 'Botão liberado: a passagem fecha');
   }
 }
@@ -934,11 +1007,11 @@ function updateCourse(dt) {
   if (wasLocked !== bridge.locked) toast(bridge.locked ? 'Ponte travada' : 'Trava liberada: a ponte pode girar');
   const p = player.body.pos;
   for (let i = cpIndex + 1; i < CHECKPOINTS.length; i++) if (CHECKPOINTS[i].test(p)) {
-    cpIndex = i; toast('Checkpoint: ' + CHECKPOINTS[i].name);
+    cpIndex = i; toast('Checkpoint: ' + CHECKPOINTS[i].name); sound.ui(true);
     if (course.start < 0) course.start = simTime;
   }
   if (course.end < 0 && course.start >= 0 && Math.hypot(p.x - 23, p.z + 166) < 2.2 && p.y > 9) {
-    course.end = simTime; toast('Percurso completo em ' + fmtTime(course.end - course.start));
+    course.end = simTime; toast('Topo da torre alcançado em ' + fmtTime(course.end - course.start)); sound.ui(true);
   }
   for (const o of OBJ) if (!o.ok && o.done()) o.ok = true;
 }
@@ -1027,14 +1100,14 @@ function playerPreStep(dt) {
   if (now - player.jumpPressed < 0.12) {
     if (cond) {
       if (grounded) {
-        b.vel.y = CFG.jumpSpeed; player.lastGround = -9; player.jumpPressed = -9;
+        b.vel.y = CFG.jumpSpeed; player.lastGround = -9; player.jumpPressed = -9; sound.jump(false);
       } else if (now - player.lastWall < 0.15 && player.tentCount > 0) {
         b.vel.copy(player.lastWallN).multiplyScalar(8.5); b.vel.y = 9.5;
         player.jumpPressed = -9; player.lastWall = -9; toast('Salto de parede');
       }
     } else if (player.burstCd <= 0 && player.cohesion > CFG.burstCost * 0.5) {
       b.vel.y = Math.max(b.vel.y, 0) + CFG.burstSpeed;
-      player.cohesion -= CFG.burstCost; player.burstCd = 0.3; player.jumpPressed = -9;
+      player.cohesion -= CFG.burstCost; player.burstCd = 0.3; player.jumpPressed = -9; sound.jump(true);
       smokePuff();
     }
   }
@@ -1088,6 +1161,7 @@ function setMode(mode) {
   player.mode = mode;
   const b = player.body;
   if (mode === 'mist') { toast('Dispersa: 10 kg — atravessa grades e frestas'); smokePuff(); }
+  sound.puff(mode === 'mist');
   b.mu = mode === 'cond' ? CFG.cond.mu : CFG.mist.mu;
   b.drag = mode === 'cond' ? CFG.cond.drag : CFG.mist.drag;
 }
@@ -1132,13 +1206,16 @@ function updateModeAndMass(dt) {
 
 function updateAltitude() {
   const b = player.body;
-  const h = raycast(b.pos, _tmp.set(0, -1, 0), 200, { dynamic: true });
+  const h = raycast(b.pos, _tmp.set(0, -1, 0), 200, OPT_DYN);
   player.altitude = h ? h.t - player.radius : 99;
   player.groundY = h ? h.point.y : -50;
 }
 
 function respawn() {
   const b = player.body, cp = CHECKPOINTS[cpIndex].pos;
+  if (fallen) { fallen = false; ui.fall.classList.remove('on'); }
+  sound.respawn();
+  toast(`Fase reiniciada: ${CHECKPOINTS[cpIndex].name} · Nível ${evo.level} preservado`);
   b.pos.copy(cp); b.prev.copy(cp); b.vel.set(0, 0, 0);
   player.cohesion = 100; player.steel.locked = false; player.steel.target = null;
   releaseAllArms();
@@ -1239,8 +1316,10 @@ function updateLines(dt, core) {
       const p = isT ? metalPoint(m, core, _tmp) : (m.body ? m.body.pos : closestOnBox(core, m.box.center, m.box.half, _tmp));
       const k = Math.pow(1 - m.dist / CFG.steelRange, 1.2);
       const I = isT ? 0.95 : 0.12 + 0.5 * k; // opacidade cai com a distância
-      linePos.set([core.x, core.y, core.z, p.x, p.y, p.z], n * 6);
-      lineCol.set([0.16, 0.46, 1.0, I, 0.3, 0.62, 1.0, I * 0.8], n * 8);
+      const o6 = n * 6, o8 = n * 8; // escrita direta: sem arrays temporários por quadro
+      linePos[o6] = core.x; linePos[o6 + 1] = core.y; linePos[o6 + 2] = core.z; linePos[o6 + 3] = p.x; linePos[o6 + 4] = p.y; linePos[o6 + 5] = p.z;
+      lineCol[o8] = 0.16; lineCol[o8 + 1] = 0.46; lineCol[o8 + 2] = 1; lineCol[o8 + 3] = I;
+      lineCol[o8 + 4] = 0.3; lineCol[o8 + 5] = 0.62; lineCol[o8 + 6] = 1; lineCol[o8 + 7] = I * 0.8;
       n++;
       glow = isT ? 0.55 + 0.35 * Math.sin(t * 8) * (st.power > 0 ? 1 : 0.3) + st.power * 0.8 : 0.05 + 0.1 * k;
     }
@@ -1361,12 +1440,16 @@ function updateTentacles(dt, core) {
       const dir = _d.randomDirection();
       if (k === 0 && player.wish.lengthSq() > 0) dir.copy(player.wish).add(_tmp.randomDirection().multiplyScalar(0.5)).normalize();
       if (k === 1) dir.y = -Math.abs(dir.y) - 0.5, dir.normalize();
-      const h = raycast(core, dir, reach, { dynamic: true });
+      const h = raycast(core, dir, reach, OPT_DYN);
       if (!h || h.t < R * 0.5) continue;
-      if (tents.some(t => t.on && !t.retract && t.anchor.distanceToSquared(h.point) < 0.5)) continue;
-      const slot = tents.find(t => !t.on);
-      if (!slot || tents.filter(t => t.on).length >= evo.tentCap) break;
-      Object.assign(slot, { on: true, ext: 0, retract: false, age: 0, life: 0.8 + Math.random() * 2.2, body: h.body });
+      let dup = false;
+      for (const t of tents) if (t.on && !t.retract && t.anchor.distanceToSquared(h.point) < 0.5) { dup = true; break; }
+      if (dup) continue;
+      let slot = null, active = 0;
+      for (const t of tents) { if (t.on) active++; else if (!slot) slot = t; }
+      if (!slot || active >= evo.tentCap) break;
+      slot.on = true; slot.ext = 0; slot.retract = false; slot.age = 0; slot.life = 0.8 + Math.random() * 2.2; slot.body = h.body;
+      sound.tick(h.point);
       slot.anchor.copy(h.point);
       if (h.body) slot.local.subVectors(h.point, h.body.pos);
     }
@@ -1486,7 +1569,7 @@ function reticleHit() {
   camera.getWorldDirection(camFwd);
   const t0 = Math.max(0, _tmp2.subVectors(player.body.pos, camera.position).dot(camFwd) - player.radius);
   _ro.copy(camera.position).addScaledVector(camFwd, t0);
-  return raycast(_ro, camFwd, 80, { dynamic: true });
+  return raycast(_ro, camFwd, 80, OPT_DYN);
 }
 // Assistência de mira: objetos agarráveis pequenos (alavanca, caixas de madeira)
 // "puxam" a mira se o raio da retícula passar a menos de 45 cm deles.
@@ -1530,6 +1613,7 @@ function clickWillGrab() {
 }
 function shootArm(i) {
   const a = arms[i], core = player.body.pos;
+  sound.whip(core);
   let h = reticleHit();
   if (h && h.point.distanceTo(core) > CFG.armReach) h = null;
   // prefere o objeto da assistência quando o raio só acertou cenário fixo
@@ -1573,6 +1657,7 @@ function updateArms(dt) {
         a.ext = 1;
         if (a.hit) {
           a.state = 'hold'; a.len = Math.max(CFG.armLenMin, armWorldPoint(a, _ap).distanceTo(player.body.pos));
+          sound.grab(_ap);
           if (a.kind === 'body' && a.body.enemy) whipHit(a.body.enemy); // Etapa 3: chicote de bruma
         }
         else a.state = 'retract';
@@ -1814,6 +1899,7 @@ function dropWeapon(e, vel) {
 
 // ---- percepção: alcance, cone e linha de visão (grades não bloqueiam a vista) ----
 function canSee(e, dist, toP) {
+  if (!started) return false; // tela inicial: só patrulham
   const T = e.T, mist = player.mode === 'mist';
   const range = T.range * (mist ? 0.55 : 1) * (e.state === 'alert' ? 1.4 : 1);
   if (dist > range) return false;
@@ -1824,21 +1910,22 @@ function canSee(e, dist, toP) {
   _e3.copy(e.body.pos); _e3.y += T.half.y * 0.75;
   _e4.subVectors(player.body.pos, _e3);
   const L = _e4.length(); _e4.multiplyScalar(1 / L);
-  return !raycast(_e3, _e4, Math.max(0, L - player.radius), { skipGrate: true });
+  return !raycast(_e3, _e4, Math.max(0, L - player.radius), OPT_GRATE);
 }
 // ---- navegação: sensores de parede e de borda (não cai sozinho em abismos) ----
-function steer(e, dir) {
+function pathClear(e, d) {
   const b = e.body, H = e.T.half;
-  const clear = (d) => {
-    _e3.copy(b.pos); _e3.y -= H.y * 0.4;
-    if (raycast(_e3, d, H.x + 1.1, {})) return false;                  // parede à frente
-    _ep.copy(b.pos).addScaledVector(d, H.x + 0.7);
-    return !!raycast(_ep, DOWN, H.y + 1.6, { dynamic: true });         // há chão à frente
-  };
-  if (clear(dir)) return;
-  for (const a of [0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) {
+  _e3.copy(b.pos); _e3.y -= H.y * 0.4;
+  if (raycast(_e3, d, H.x + 1.1, OPT_NONE)) return false;  // parede à frente
+  _ep.copy(b.pos).addScaledVector(d, H.x + 0.7);
+  return !!raycast(_ep, DOWN, H.y + 1.6, OPT_DYN);          // há chão à frente
+}
+const STEER_ANG = [0.7, -0.7, 1.4, -1.4, 2.2, -2.2];
+function steer(e, dir) {
+  if (pathClear(e, dir)) return;
+  for (const a of STEER_ANG) {
     _e4.copy(dir).applyAxisAngle(UP, a);
-    if (clear(_e4)) { dir.copy(_e4); return; }
+    if (pathClear(e, _e4)) { dir.copy(_e4); return; }
   }
   dir.set(0, 0, 0);
   if (e.state === 'patrol') e.wp = (e.wp + 1) % e.wps.length;
@@ -1865,7 +1952,7 @@ function updateEnemies(dt) {
     if (e.stun > 0) e.state = 'stun';
     else if (e.state === 'stun') e.state = 'alert';
     if (e.state !== 'stun' && e.state !== 'attack') {
-      if (e.aware >= 1) { if (e.state !== 'alert') toastOnce(e, `${T.name}: alerta!`); e.state = 'alert'; }
+      if (e.aware >= 1) { if (e.state !== 'alert') { toastOnce(e, `${T.name}: alerta!`); sound.alert(b.pos); } e.state = 'alert'; }
       else if (e.state === 'alert' && e.lostT > 5) e.state = 'search';
       else if (e.state === 'patrol' && e.aware > 0.25) e.state = 'search';
       else if (e.state === 'search' && e.aware <= 0.02) e.state = 'patrol';
@@ -1914,6 +2001,7 @@ function strike(e) {
   const range = (e.disarmed ? 1.6 : e.T.atkRange) + player.radius;
   const cosA = d > 1e-3 ? (_e1.x * Math.sin(e.yaw) + _e1.z * Math.cos(e.yaw)) / d : 1;
   e.thrust = 1;
+  sound.swish(b.pos);
   if (d < range && Math.abs(dy) < 2 && cosA > 0.4) damagePlayer(e.disarmed ? 8 : e.T.dmg, b.pos, e.disarmed ? 5 : e.T.knock);
 }
 
@@ -1929,7 +2017,7 @@ function enemiesStep(dt) {
         if (!e.dead && f.dot(_e3) > 420) {
           dropWeapon(e, _e3.multiplyScalar(7).add(_e4.set(0, 2, 0)));
           e.disarmed = true; e.stun = Math.max(e.stun, 0.6); e.aware = 1.5;
-          toast('Lança arrancada! O guarda está desarmado');
+          toast('Lança arrancada! O guarda está desarmado'); sound.impact(12, 'metal', w.pos, 4);
         } else b.force.add(f);
       }
       if (e.weapon) { handPos(e, w.pos); w.prev.copy(w.pos); w.vel.copy(b.vel); }
@@ -1984,6 +2072,7 @@ function whipHit(e) {
   if (e.dead) return;
   const vulnerable = enemyVulnerable(e);
   const mult = [1, 1.3, 1.7][evo.level - 1];
+  sound.impact(vulnerable ? 11 : 8, vulnerable ? 'body' : 'metal', e.body.pos, e.T.mass);
   if (e.type === 'brute' && !vulnerable) { toast('Bloqueado pelo escudo: ataque pelas costas ou atordoe-o'); e.aware = 1.5; return; }
   hurtEnemy(e, (vulnerable ? 55 : 16) * mult, 'chicote');
   if (!e.dead && vulnerable) toast('Chicote de bruma!');
@@ -1991,6 +2080,7 @@ function whipHit(e) {
 function killEnemy(e, src) {
   if (e.dead) return;
   e.dead = true; e.state = 'dead'; e.hp = 0; e.deadT = 0;
+  sound.death(e.body.pos);
   dropWeapon(e, e.body.vel);
   e.cone.visible = e.icon.visible = false;
   e.body.traction.set(0, 0, 0);
@@ -2084,6 +2174,7 @@ function applyLevel(lv, announce) {
   if (announce) {
     levelBanner(`Nível ${lv} · ${L.name}`, L.mut);
     evo.flash = 1; smokePuff(); shockwave(player.body.pos, 10);
+    sound.levelUp(); addTrauma(0.35); hint(lv === 2 ? 'shard' : 'crush');
   }
 }
 function checkLevel() {
@@ -2093,11 +2184,14 @@ function checkLevel() {
 }
 
 // Essência: orbe que flutua onde o inimigo caiu e é atraído pelo núcleo
+const ESS_LIGHTS = [0, 1, 2].map(() => { const L = new THREE.PointLight(0x7fa8ff, 0, 6, 2); scene.add(L); return L; });
 const essMat = new THREE.SpriteMaterial({ map: dotTexture(), color: 0x6f9cff, transparent: true, depthWrite: false });
 function spawnEssence(at, instant) {
-  const s = new THREE.Sprite(essMat.clone()); s.position.copy(at); scene.add(s);
-  const L = new THREE.PointLight(0x7fa8ff, 25, 6, 2); s.add(L);
-  essences.push({ s, pos: at.clone(), vel: new V3(0, 2.5, 0), t: 0, home: !!instant });
+  const s = new THREE.Sprite(essMat); s.position.copy(at); scene.add(s);
+  let L = null;
+  for (const l of ESS_LIGHTS) if (!l.userData.busy) { L = l; l.userData.busy = true; break; }
+  essences.push({ s, L, pos: at.clone(), vel: new V3(0, 2.5, 0), t: 0, home: !!instant });
+  hint('essence');
 }
 function updateEssences(dt, core) {
   for (let i = essences.length - 1; i >= 0; i--) {
@@ -2107,12 +2201,18 @@ function updateEssences(dt, core) {
     else { es.vel.multiplyScalar(Math.exp(-3 * dt)); es.vel.y += Math.sin(es.t * 2) * 0.4 * dt; }
     es.pos.addScaledVector(es.vel, dt);
     es.s.position.copy(es.pos);
+    if (es.L) { es.L.position.copy(es.pos); es.L.intensity = 25; }
     es.s.scale.setScalar(1.1 * (1 + 0.25 * Math.sin(es.t * 6)));
-    if (d < player.radius + 0.7) { absorbEssence(); scene.remove(es.s); essences.splice(i, 1); }
+    if (d < player.radius + 0.7) {
+      absorbEssence(); scene.remove(es.s);
+      if (es.L) { es.L.intensity = 0; es.L.userData.busy = false; }
+      essences.splice(i, 1);
+    }
   }
 }
 function absorbEssence() {
-  evo.points++; evo.kills++;
+  evo.points++; evo.kills++; stats.absorbed++;
+  sound.absorb();
   player.cohesion = Math.min(100, player.cohesion + 35);
   evo.flash = 0.8;
   toast(`Essência absorvida · +35 coesão · ${evo.points} pontos de evolução`);
@@ -2159,7 +2259,8 @@ function damagePlayer(amount, from, knock) {
   const b = player.body;
   amount *= (player.mode === 'mist' ? 0.5 : 1) * (evo.level >= 3 ? 0.8 : 1);
   player.cohesion = Math.max(0, player.cohesion - amount);
-  player.invuln = 0.6; hurtFx = 1;
+  player.invuln = 0.6; hurtFx = 1; stats.dmg += amount;
+  sound.hurt(); addTrauma(0.45); hint('hurt');
   spillMist(Math.round(10 + amount * 2.5));
   _e1.subVectors(b.pos, from); _e1.y = 0; _e1.normalize();
   b.vel.addScaledVector(_e1, knock * Math.min(2.5, 50 / b.mass)); b.vel.y += 3;
@@ -2195,14 +2296,16 @@ function steelShard() {
   // reação total sobre o jogador (ancorado no chão quando condensado)
   if (!(player.mode === 'cond' && simTime - player.lastGround < 0.1)) b.vel.addScaledVector(_e2, 1 / b.mass);
   shockwave(b.pos, R); flashLines = 1;
+  sound.shard(); addTrauma(0.7);
   toast(`Estilhaço de Aço: ${n} metais empurrados`);
 }
 let flashLines = 0;
 
 // Onda de choque (anel azul que se expande)
 const waves = [];
+const WAVE_GEO = new THREE.RingGeometry(0.85, 1, 64);
 function shockwave(at, R) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 64), new THREE.MeshBasicMaterial({ color: 0x4d9bff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  const m = new THREE.Mesh(WAVE_GEO, new THREE.MeshBasicMaterial({ color: 0x4d9bff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.copy(at); scene.add(m);
   waves.push({ m, t: 0, R });
 }
@@ -2211,7 +2314,7 @@ function updateWaves(dt) {
     const w = waves[i]; w.t += dt;
     const k = w.t / 0.45;
     w.m.scale.setScalar(0.5 + k * w.R); w.m.material.opacity = 0.7 * (1 - k);
-    if (k >= 1) { scene.remove(w.m); waves.splice(i, 1); }
+    if (k >= 1) { scene.remove(w.m); w.m.material.dispose(); waves.splice(i, 1); }
   }
 }
 
@@ -2252,8 +2355,444 @@ function spawnEnemies() {
 spawnEnemies();
 
 /* =====================================================================
+   8e. ETAPA 4 — MOTOR DE ÁUDIO PROCEDURAL (Web Audio API, zero assets)
+   Tudo é sintetizado em tempo real: ruído (branco/rosa/marrom) gerado em
+   buffers, osciladores, filtros e envelopes. Camadas contínuas (vento,
+   ressonância alomântica, drone) são moduladas a cada quadro; eventos
+   (impactos, chicote, absorção) criam vozes curtas que se autodestroem.
+   ===================================================================== */
+class SoundEngine {
+  constructor() {
+    this.ctx = null; this.ready = false;
+    this.vol = 0.7; this.muted = false;
+    try { const v = JSON.parse(localStorage.getItem('bruma.audio') || 'null'); if (v) { this.vol = v.vol; this.muted = v.muted; } } catch { /* sem storage */ }
+    this.voices = 0; this.lastKind = {}; this.dripT = 4;
+    this._rel = new V3(); this._right = new V3();
+  }
+  // Criado no primeiro gesto do usuário (política de autoplay dos navegadores)
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = this.ctx = new AC();
+    this.master = this.gain(this.muted ? 0 : this.vol);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.25;
+    this.master.connect(comp); comp.connect(ctx.destination);
+    // Reverberação de caverna: resposta ao impulso gerada (ruído com decaimento exponencial)
+    this.verb = ctx.createConvolver(); this.verb.buffer = this.impulse(2.8, 2.2);
+    this.verbOut = this.gain(0.32); this.verb.connect(this.verbOut); this.verbOut.connect(this.master);
+    this.sfx = this.gain(0.9); this.sfx.connect(this.master);
+    this.sfxVerb = this.gain(0.35); this.sfx.connect(this.sfxVerb); this.sfxVerb.connect(this.verb);
+    // Buffers de ruído (2 s, em loop)
+    this.white = this.noise('white'); this.pink = this.noise('pink'); this.brown = this.noise('brown');
+    this.buildWind(); this.buildSteel(); this.buildDrone();
+    this.ready = true;
+  }
+  gain(v) { const g = this.ctx.createGain(); g.gain.value = v; return g; }
+  noise(type) {
+    const ctx = this.ctx, n = ctx.sampleRate * 2, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
+    for (let i = 0; i < n; i++) {
+      const w = Math.random() * 2 - 1;
+      if (type === 'white') d[i] = w;
+      else if (type === 'pink') { // filtro de Paul Kellet
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+        b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+        d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+      } else { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } // marrom (passeio aleatório)
+    }
+    return buf;
+  }
+  impulse(sec, decay) {
+    const ctx = this.ctx, n = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay) * (i < 90 ? i / 90 : 1);
+    }
+    return buf;
+  }
+  loop(buf) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, Math.random() * 1.9); return s; }
+  set(param, v, tc = 0.08) { param.setTargetAtTime(v, this.ctx.currentTime, tc); }
+
+  // ---- camadas contínuas ----
+  buildWind() {
+    const ctx = this.ctx;
+    // Disperso: assobio etéreo (ruído rosa em passa-banda estreito + harmônico agudo)
+    this.wHiF = ctx.createBiquadFilter(); this.wHiF.type = 'bandpass'; this.wHiF.frequency.value = 1400; this.wHiF.Q.value = 5;
+    this.wWhF = ctx.createBiquadFilter(); this.wWhF.type = 'bandpass'; this.wWhF.frequency.value = 2600; this.wWhF.Q.value = 22;
+    this.wHiG = this.gain(0); this.wWhG = this.gain(0);
+    const pk = this.loop(this.pink);
+    pk.connect(this.wHiF).connect(this.wHiG).connect(this.master);
+    pk.connect(this.wWhF).connect(this.wWhG).connect(this.master);
+    this.wHiG.connect(this.verb);
+    // Condensado: rumor grave (ruído marrom em passa-banda baixo) + sub-grave senoidal
+    this.wLoF = ctx.createBiquadFilter(); this.wLoF.type = 'bandpass'; this.wLoF.frequency.value = 160; this.wLoF.Q.value = 0.8;
+    this.wLoG = this.gain(0);
+    this.loop(this.brown).connect(this.wLoF).connect(this.wLoG).connect(this.master);
+    this.sub = ctx.createOscillator(); this.sub.type = 'sine'; this.sub.frequency.value = 42;
+    this.subG = this.gain(0); this.sub.connect(this.subG).connect(this.master); this.sub.start();
+  }
+  buildSteel() {
+    const ctx = this.ctx;
+    // Zumbido alomântico: portadoras seno + triângulo, moduladas em FM por um seno inarmônico
+    this.sc1 = ctx.createOscillator(); this.sc1.type = 'sine';
+    this.sc2 = ctx.createOscillator(); this.sc2.type = 'triangle';
+    this.sc3 = ctx.createOscillator(); this.sc3.type = 'sine';
+    this.smod = ctx.createOscillator(); this.smod.type = 'sine';
+    this.smodG = this.gain(0);
+    this.smod.connect(this.smodG); this.smodG.connect(this.sc1.frequency); this.smodG.connect(this.sc2.frequency);
+    const g1 = this.gain(0.5), g2 = this.gain(0.22), g3 = this.gain(0.12);
+    this.sAmp = this.gain(0);
+    this.sc1.connect(g1).connect(this.sAmp); this.sc2.connect(g2).connect(this.sAmp); this.sc3.connect(g3).connect(this.sAmp);
+    // trêmolo (pulsação) que acelera com a força
+    this.sLfo = ctx.createOscillator(); this.sLfo.frequency.value = 6; this.sLfoG = this.gain(0);
+    this.sLfo.connect(this.sLfoG).connect(this.sAmp.gain);
+    this.sAmp.connect(this.sfx);
+    for (const o of [this.sc1, this.sc2, this.sc3, this.smod, this.sLfo]) { o.frequency.value = o.frequency.value || 120; o.start(); }
+  }
+  buildDrone() {
+    const ctx = this.ctx;
+    // Drone subterrâneo: quinta grave levemente desafinada, filtro que "respira" (LFO lento)
+    this.dF = ctx.createBiquadFilter(); this.dF.type = 'lowpass'; this.dF.frequency.value = 240; this.dF.Q.value = 2;
+    this.dG = this.gain(0.0); this.dF.connect(this.dG); this.dG.connect(this.master); this.dG.connect(this.verb);
+    for (const [f, type, v] of [[55, 'sawtooth', 0.22], [55.35, 'sawtooth', 0.22], [82.6, 'triangle', 0.2], [27.5, 'sine', 0.5]]) {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+      o.connect(this.gain(v)).connect(this.dF); o.start();
+    }
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.045; const lg = this.gain(110);
+    lfo.connect(lg).connect(this.dF.frequency); lfo.start();
+    const rf = ctx.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 110;
+    this.loop(this.brown).connect(rf).connect(this.gain(0.35)).connect(this.dG);
+    this.set(this.dG.gain, 0.085, 2.5); // entra devagar
+  }
+
+  // Chamado a cada quadro com o estado do jogador
+  update(dt, s) {
+    if (!this.ready) return;
+    const sp = clamp(s.speed / 24, 0, 1), m = s.mist, now = this.ctx.currentTime;
+    const wob = Math.sin(now * 0.7) * 0.5 + Math.sin(now * 1.9) * 0.5;
+    // vento / bruma
+    this.set(this.wHiG.gain, m * (0.05 + 0.32 * sp) * (1 + 0.4 * s.overCap));
+    this.set(this.wHiF.frequency, 900 + 2400 * sp + 220 * wob + 600 * s.overCap);
+    this.set(this.wWhG.gain, m * (0.015 + 0.08 * sp));
+    this.set(this.wWhF.frequency, 2200 + 1800 * sp + 300 * wob);
+    this.set(this.wLoG.gain, (1 - m) * (0.05 + 0.55 * sp * sp));
+    this.set(this.wLoF.frequency, 90 + 420 * sp);
+    const heavy = clamp((s.mass - 50) / 200, 0, 1);
+    this.set(this.subG.gain, (1 - m) * (0.04 + 0.22 * sp + 0.18 * heavy) * (s.grounded ? 1 : 0.6));
+    this.set(this.sub.frequency, 36 + 16 * sp - 8 * heavy);
+    // ressonância alomântica: pitch sobe quando o metal está perto e a força é alta
+    const p = s.steelPower;
+    const near = 1 - clamp(s.steelDist / s.steelRange, 0, 1);
+    const f = (s.steelDir > 0 ? 150 : 112) * (1 + 1.1 * near) * (0.85 + 0.35 * clamp(s.steelF / 2000, 0, 1.2));
+    this.set(this.sc1.frequency, f, 0.05); this.set(this.sc2.frequency, f * 2.005, 0.05);
+    this.set(this.sc3.frequency, f * 3.01, 0.05); this.set(this.smod.frequency, f * 1.414, 0.05);
+    this.set(this.smodG.gain, f * (0.15 + 0.9 * p), 0.05);
+    this.set(this.sAmp.gain, p * 0.13 + (s.hasTarget ? 0.004 : 0), 0.04);
+    this.set(this.sLfo.frequency, 5 + 11 * p); this.set(this.sLfoG.gain, p * 0.05);
+    // gotas distantes na caverna (eco)
+    this.dripT -= dt;
+    if (this.dripT <= 0) { this.dripT = 3 + Math.random() * 7; this.drip(); }
+  }
+
+  // ---- utilidades de voz ----
+  canPlay(kind, gap) {
+    if (!this.ready || this.muted || this.voices > 28) return false;
+    const t = this.ctx.currentTime;
+    if (t - (this.lastKind[kind] || -9) < gap) return false;
+    this.lastKind[kind] = t; return true;
+  }
+  // panorâmica + atenuação pela posição em relação à câmera
+  spatial(pos) {
+    const ctx = this.ctx, pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const g = this.gain(1);
+    if (pos) {
+      const rel = this._rel.subVectors(pos, camera.position), d = rel.length();
+      this._right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      if (pan) pan.pan.value = clamp(rel.dot(this._right) / Math.max(d, 1), -0.85, 0.85);
+      g.gain.value = 1 / (1 + Math.max(0, d - 4) / 9);
+    }
+    if (pan) { g.connect(pan); pan.connect(this.sfx); } else g.connect(this.sfx);
+    return g;
+  }
+  track(node, end) { this.voices++; node.onended = () => { this.voices--; }; node.stop(end); }
+  env(param, t0, peak, att, dec) { param.setValueAtTime(0.0001, t0); param.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t0 + att); param.exponentialRampToValueAtTime(0.0001, t0 + att + dec); }
+  burst(out, t0, dur, peak, type, freq, q = 1, buf = this.white) {
+    const s = this.ctx.createBufferSource(); s.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = this.gain(0); this.env(g.gain, t0, peak, 0.002, dur);
+    s.connect(f).connect(g).connect(out); s.start(t0, Math.random() * 1.5); this.track(s, t0 + dur + 0.05);
+    return f;
+  }
+  tone(out, t0, type, f0, f1, peak, att, dec) {
+    const o = this.ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + att + dec);
+    const g = this.gain(0); this.env(g.gain, t0, peak, att, dec);
+    o.connect(g).connect(out); o.start(t0); this.track(o, t0 + att + dec + 0.05);
+    return o;
+  }
+
+  // ---- eventos ----
+  // Impacto: kind 'metal' | 'wood' | 'body' | 'soft'. speed em m/s, mass em kg
+  impact(speed, kind, pos, mass = 10) {
+    const I = clamp((speed - 1.5) / 14, 0, 1);
+    if (I <= 0.02 || !this.canPlay('imp_' + kind, 0.035)) return;
+    const t = this.ctx.currentTime, out = this.spatial(pos), size = clamp(Math.log2(mass + 1) / 8, 0, 1);
+    if (kind === 'metal') {
+      // transiente de ruído branco + ressonadores inarmônicos (parciais de placa/sino)
+      this.burst(out, t, 0.03 + 0.03 * I, 0.25 + 0.5 * I, 'highpass', 1800);
+      const base = 260 + 900 * (1 - size) * (0.8 + Math.random() * 0.4);
+      const ratios = [1, 2.32, 4.25, 6.63, 9.38];
+      for (let i = 0; i < ratios.length; i++) {
+        const dec = (0.25 + 1.1 * I) * (0.4 + 0.6 * size) / (1 + i * 0.6);
+        this.tone(out, t, 'sine', base * ratios[i], base * ratios[i] * 0.995, (0.18 + 0.3 * I) / (1 + i * 0.8), 0.002, dec);
+      }
+      // ressonância filtrada do ruído (Q alto = "corpo" metálico)
+      this.burst(out, t, 0.15 + 0.3 * I, 0.25 * I, 'bandpass', base * 1.6, 30);
+      if (size > 0.6 && I > 0.4) this.tone(out, t, 'sine', 90, 45, 0.35 * I, 0.004, 0.3); // peso
+    } else if (kind === 'wood') {
+      this.burst(out, t, 0.06 + 0.05 * I, 0.35 + 0.4 * I, 'bandpass', 700 + 500 * Math.random(), 3);
+      this.tone(out, t, 'sine', 180 - 60 * size, 90, 0.3 + 0.3 * I, 0.003, 0.12);
+    } else { // corpo de bruma / pancada orgânica: baque grave + "estalo" úmido
+      this.tone(out, t, 'sine', 110 - 40 * size, 38, 0.35 + 0.45 * I, 0.004, 0.16 + 0.2 * I);
+      this.burst(out, t, 0.08 + 0.08 * I, 0.2 + 0.35 * I, 'lowpass', 500 + 900 * I, 1, this.brown);
+    }
+  }
+  whip(pos) { // lançar braço: estalo orgânico (varredura descendente de ruído + clique)
+    if (!this.canPlay('whip', 0.05)) return;
+    const t = this.ctx.currentTime, out = this.spatial(pos);
+    const f = this.burst(out, t, 0.16, 0.55, 'bandpass', 3200, 2.5);
+    f.frequency.setValueAtTime(3600, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.15);
+    this.tone(out, t + 0.12, 'triangle', 1400, 300, 0.25, 0.001, 0.035);
+  }
+  grab(pos) { // braço agarra: "pop" úmido
+    if (!this.canPlay('grab', 0.05)) return;
+    const t = this.ctx.currentTime, out = this.spatial(pos);
+    this.tone(out, t, 'sine', 320, 85, 0.45, 0.002, 0.09);
+    this.burst(out, t, 0.05, 0.2, 'lowpass', 1400, 1, this.pink);
+  }
+  tick(pos) { // tentáculo tocando uma superfície
+    if (!this.canPlay('tick', 0.07)) return;
+    const t = this.ctx.currentTime, out = this.spatial(pos);
+    this.tone(out, t, 'sine', 500 + Math.random() * 400, 160, 0.05, 0.001, 0.04);
+  }
+  puff(mist) { // dispersar / condensar
+    if (!this.canPlay('puff', 0.1)) return;
+    const t = this.ctx.currentTime, out = this.spatial(null);
+    const f = this.burst(out, t, 0.45, 0.35, 'bandpass', mist ? 600 : 2400, 1.2, this.pink);
+    f.frequency.exponentialRampToValueAtTime(mist ? 2600 : 300, t + 0.4);
+    if (!mist) this.tone(out, t + 0.05, 'sine', 70, 45, 0.4, 0.01, 0.25);
+  }
+  jump(mist) {
+    if (!this.canPlay('jump', 0.08)) return;
+    const t = this.ctx.currentTime, out = this.spatial(null);
+    const f = this.burst(out, t, 0.2, 0.25, 'bandpass', 400, 1.5, this.pink); f.frequency.exponentialRampToValueAtTime(mist ? 2400 : 1100, t + 0.18);
+  }
+  chord(notes, dur, peak, rise) { // acorde grave ascendente (serras em passa-baixa que abre)
+    const ctx = this.ctx, t = ctx.currentTime, out = this.spatial(null);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 4;
+    lp.frequency.setValueAtTime(180, t); lp.frequency.exponentialRampToValueAtTime(2600, t + dur * 0.6);
+    lp.connect(out); lp.connect(this.verb);
+    notes.forEach((n, i) => {
+      const t0 = t + i * 0.07;
+      for (const det of [-6, 6]) {
+        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.detune.value = det;
+        o.frequency.setValueAtTime(n / rise, t0); o.frequency.exponentialRampToValueAtTime(n, t0 + dur * 0.45);
+        const g = this.gain(0); g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak / notes.length, t0 + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g).connect(lp); o.start(t0); this.track(o, t0 + dur + 0.05);
+      }
+    });
+    this.tone(out, t, 'sine', notes[0] / 2 / rise, notes[0] / 2, peak * 0.8, 0.1, dur);
+  }
+  absorb() { if (this.canPlay('absorb', 0.2)) this.chord([55, 82.41, 110, 138.59], 1.6, 0.5, 1.12); }
+  levelUp() {
+    if (!this.canPlay('level', 0.5)) return;
+    this.chord([41.2, 61.74, 82.41, 123.47, 164.81, 207.65], 3.2, 0.7, 1.5);
+    const t = this.ctx.currentTime, out = this.spatial(null);
+    for (let i = 0; i < 5; i++) this.tone(out, t + 0.6 + i * 0.12, 'sine', 660 * (1 + i * 0.25), 660 * (1 + i * 0.25), 0.05, 0.02, 1.4); // brilho
+  }
+  hurt() {
+    if (!this.canPlay('hurt', 0.15)) return;
+    const t = this.ctx.currentTime, out = this.spatial(null);
+    this.tone(out, t, 'sine', 120, 38, 0.7, 0.004, 0.3);
+    this.burst(out, t, 0.25, 0.4, 'lowpass', 1200, 1, this.pink);
+    this.tone(out, t, 'sawtooth', 220, 140, 0.08, 0.01, 0.25);
+  }
+  shard() {
+    if (!this.ready || this.muted) return;
+    const t = this.ctx.currentTime, out = this.spatial(null);
+    this.tone(out, t, 'sine', 70, 26, 0.9, 0.005, 0.9);
+    const f = this.burst(out, t, 0.6, 0.5, 'bandpass', 4000, 1.4); f.frequency.exponentialRampToValueAtTime(300, t + 0.55);
+    this.lastKind.imp_metal = -9; this.impact(16, 'metal', null, 30);
+  }
+  alert(pos) { // "!" do inimigo: dois bipes metálicos
+    if (!this.canPlay('alert', 0.4)) return;
+    const t = this.ctx.currentTime, out = this.spatial(pos);
+    this.tone(out, t, 'square', 620, 620, 0.06, 0.005, 0.08);
+    this.tone(out, t + 0.11, 'square', 930, 930, 0.06, 0.005, 0.12);
+  }
+  swish(pos) { // golpe de lança / escudo
+    if (!this.canPlay('swish', 0.1)) return;
+    const t = this.ctx.currentTime, out = this.spatial(pos);
+    const f = this.burst(out, t, 0.22, 0.35, 'bandpass', 900, 2); f.frequency.exponentialRampToValueAtTime(2600, t + 0.2);
+  }
+  death(pos) {
+    if (!this.canPlay('death', 0.2)) return;
+    const t = this.ctx.currentTime, out = this.spatial(pos);
+    this.tone(out, t, 'sawtooth', 160, 40, 0.12, 0.02, 0.8);
+    this.lastKind.imp_metal = -9; this.impact(9, 'metal', pos, 60);
+  }
+  respawn() {
+    if (!this.canPlay('respawn', 0.3)) return;
+    const t = this.ctx.currentTime, out = this.spatial(null);
+    const f = this.burst(out, t, 0.9, 0.3, 'bandpass', 300, 2, this.pink); f.frequency.exponentialRampToValueAtTime(3000, t + 0.8);
+    this.tone(out, t, 'sine', 55, 110, 0.3, 0.3, 0.6);
+  }
+  ui(ok = true) { // confirmação discreta (checkpoint, botão, porta)
+    if (!this.canPlay('ui', 0.15)) return;
+    const t = this.ctx.currentTime, out = this.spatial(null);
+    this.tone(out, t, 'sine', ok ? 523 : 392, ok ? 523 : 392, 0.08, 0.005, 0.25);
+    this.tone(out, t + 0.09, 'sine', ok ? 784 : 330, ok ? 784 : 330, 0.07, 0.005, 0.35);
+  }
+  drip() {
+    if (this.muted) return;
+    const t = this.ctx.currentTime, f = 900 + Math.random() * 900;
+    const pan = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    const g = this.gain(0.5);
+    if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; g.connect(pan); pan.connect(this.verb); } else g.connect(this.verb);
+    this.tone(g, t, 'sine', f, f * 1.9, 0.05, 0.002, 0.07);
+  }
+  setVolume(v) {
+    this.vol = clamp(v, 0, 1); this.save();
+    if (this.ready) this.set(this.master.gain, this.muted ? 0 : this.vol, 0.03);
+  }
+  toggleMute() {
+    this.muted = !this.muted; this.save();
+    if (this.ready) this.set(this.master.gain, this.muted ? 0 : this.vol, 0.03);
+    return this.muted;
+  }
+  save() { try { localStorage.setItem('bruma.audio', JSON.stringify({ vol: this.vol, muted: this.muted })); } catch { /* sem storage */ } }
+}
+const sound = new SoundEngine();
+
+// Som de colisão (chamado pelo solver): escolhe o timbre pelos materiais envolvidos
+function contactSound(A, B, speed) {
+  if (speed < 2.2 || !started) return;
+  if (A.sndT !== undefined && simTime - A.sndT < 0.09) return;
+  A.sndT = simTime;
+  let kind;
+  if (A.isPlayer) kind = player.mode === 'mist' ? null : (B.metal ? 'metal' : 'body');
+  else kind = A.metal || B.metal ? 'metal' : (A.enemy ? 'body' : 'wood');
+  if (kind && sound.ready) sound.impact(speed, kind, A.pos, A.mass);
+  // tremor de tela para impactos grandes perto do jogador
+  const p = A.mass * speed, d = A.pos.distanceTo(player.body.pos);
+  if (A.isPlayer && speed > 9) addTrauma((speed - 9) / 28 * clamp(A.mass / 60, 0.4, 2));
+  else if (p > 700 && d < 16) addTrauma(clamp(p / 9000, 0, 0.35) * (1 - d / 16));
+}
+
+/* =====================================================================
+   8f. ETAPA 4 — TREMOR DE TELA, DICAS CONTEXTUAIS E ESTATÍSTICAS
+   ===================================================================== */
+let trauma = 0, shakeOn = true;
+function addTrauma(v) { if (shakeOn) trauma = Math.min(1, trauma + v); }
+const _shakeQ = new THREE.Quaternion(), _shakeE = new THREE.Euler();
+function shakeN(t, a, b) { return Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4; } // pseudo-ruído suave
+function applyShake(dt, t) {
+  if (trauma <= 0) return;
+  const s = trauma * trauma; // percepção quadrática: tremores pequenos somem rápido
+  camera.position.x += s * 0.28 * shakeN(t, 37, 53); camera.position.y += s * 0.22 * shakeN(t, 41, 59); camera.position.z += s * 0.28 * shakeN(t, 29, 47);
+  _shakeE.set(s * 0.03 * shakeN(t, 31, 43), s * 0.03 * shakeN(t, 23, 61), s * 0.045 * shakeN(t, 19, 67));
+  camera.quaternion.multiply(_shakeQ.setFromEuler(_shakeE));
+  trauma = Math.max(0, trauma - dt * 1.5);
+}
+
+const stats = { falls: 0, dmg: 0, maxSpeed: 0, impulse: 0, absorbed: 0, start: -1 };
+
+// Dicas: aparecem uma única vez, na primeira vez que o jogador encontra algo
+const HINTS = {
+  move: ['Primeiros passos', '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> gira a câmera · <kbd>Espaço</kbd> salta. Encoste numa parede e segure para escalar com os tentáculos.'],
+  metal: ['Metal à vista', 'As linhas azuis apontam metais. <kbd>Botão esq.</kbd> EMPURRA, <kbd>botão dir.</kbd> PUXA — com ação e reação: o mais leve se move. <kbd>F</kbd> trava o alvo.'],
+  grab: ['Braços de bruma', 'Retícula laranja: o clique lança um braço que agarra, puxa e balança. A <kbd>roda</kbd> encurta ou alonga.'],
+  grate: ['Grade', 'Segure <kbd>Shift</kbd> para dispersar em bruma (10 kg) e fluir pelas frestas.'],
+  guard: ['Guarda Inquisidor', 'Puxe a lança (<kbd>botão dir.</kbd>) para desarmá-lo ou empurre a armadura contra paredes e abismos. Atordoado ou de costas: chicoteie com <kbd>G</kbd>.'],
+  brute: ['Bruto Blindado', 'O escudo segura empurrões frontais. Ataque pelas costas, ganhe velocidade ou arremesse metal pesado nele (p = m·v).'],
+  essence: ['Essência', 'Aproxime-se do orbe azul para absorvê-lo: restaura coesão e faz a bruma evoluir.'],
+  hurt: ['Coesão', 'Golpes arrancam bruma do seu corpo. Em repouso e condensado a coesão regenera; essências restauram 35.'],
+  shard: ['Novo poder', '<kbd>X</kbd> dispara o Estilhaço de Aço: um empurrão de 360° em todos os metais próximos.'],
+  crush: ['Soberano', 'Segure <kbd>E</kbd> no ar sobre um inimigo: 300 kg de bruma o esmagam na queda.'],
+  ceiling: ['Teto da bruma', 'Acima do teto a bruma se esgarça e perde coesão. Condense (solte <kbd>Shift</kbd>) para descer.'],
+};
+const hintSeen = new Set(), hintQueue = [];
+let hintT = 0, hintCur = null;
+function hint(key) {
+  if (hintSeen.has(key)) return;
+  hintSeen.add(key); hintQueue.push(key);
+}
+let started = false, fallen = false, fallT = 0, summaryOpen = false, summaryDone = false, topToast = false;
+const fallPos = new V3();
+// estado repassado ao motor de áudio (objeto reutilizado)
+const sndState = { speed: 0, mist: 0, overCap: 0, mass: 50, grounded: true, steelPower: 0, steelDir: 1, steelF: 0, steelDist: 0, steelRange: 32, hasTarget: false };
+const _orbitC = new V3(4, 2, -6);
+function orbitCamera(now) { // câmera da tela inicial: órbita lenta pela arena
+  const t = now / 1000 * 0.05;
+  camera.position.set(_orbitC.x + Math.sin(t) * 33, 13 + 3 * Math.sin(t * 0.7), _orbitC.z + Math.cos(t) * 33);
+  camera.lookAt(_orbitC);
+  if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
+}
+let hintProbeT = 0;
+function probeHints(dt) {
+  hintProbeT -= dt;
+  if (hintProbeT > 0) return;
+  hintProbeT = 0.25;
+  const P = player.body.pos, st = player.steel;
+  if (st.candidate) hint('metal');
+  if (willGrab && hintSeen.has('metal')) { const h = reticleHit(); if (h && h.point.distanceTo(P) <= CFG.armReach) hint('grab'); }
+  for (const S of statics) if (S.grate && Math.abs(S.center.x - P.x) < 7 + S.half.x && Math.abs(S.center.z - P.z) < 7 + S.half.z && Math.abs(S.center.y - P.y) < 6) { hint('grate'); break; }
+  camera.getWorldDirection(camFwd);
+  for (const e of enemies) {
+    if (e.dead || e.removed) continue;
+    _e1.subVectors(e.body.pos, camera.position); const d = _e1.length();
+    if (d < 24 && _e1.dot(camFwd) / d > 0.75) hint(e.type);
+  }
+  if (player.mode === 'mist' && player.altitude > CFG.mistCeiling - 0.6) hint('ceiling');
+}
+function updateHints(dt) {
+  if (hintCur) {
+    hintT -= dt;
+    if (hintT <= 0) { ui.hints.classList.remove('on'); hintCur = null; hintT = -0.7; }
+  } else if (hintT < 0) hintT += dt;
+  else if (hintQueue.length) {
+    hintCur = hintQueue.shift(); hintT = 8;
+    ui.hintTitle.textContent = HINTS[hintCur][0]; ui.hintText.innerHTML = HINTS[hintCur][1];
+    ui.hints.classList.add('on');
+  }
+}
+function showSummary() {
+  summaryOpen = true; summaryDone = true; playing = false;
+  const lv = LEVELS[evo.level - 1];
+  ui.sumLead.textContent = `Todos os guardiões da Torre de Testes foram absorvidos. Sua bruma terminou como ${lv.name}.`;
+  const rows = [
+    ['Tempo total', fmtTime(simTime - stats.start)],
+    ['Percurso da torre', course.end >= 0 && course.start >= 0 ? fmtTime(course.end - course.start) : '—'],
+    ['Inimigos derrotados', `${enemies.filter((e) => e.dead).length} / ${enemies.length}`],
+    ['Forma final', `Nível ${evo.level} · ${lv.name}`],
+    ['Essências absorvidas', String(stats.absorbed)],
+    ['Impulso alomântico', (stats.impulse / 1000).toFixed(1) + ' kN·s'],
+    ['Velocidade máxima', stats.maxSpeed.toFixed(1) + ' m/s'],
+    ['Coesão perdida em golpes', String(Math.round(stats.dmg))],
+    ['Quedas no abismo', String(stats.falls)],
+  ];
+  ui.sumGrid.innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  ui.summary.classList.add('on'); document.body.classList.add('summary');
+  sound.levelUp();
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+/* =====================================================================
    9. CÂMERA EM 3ª PESSOA
    ===================================================================== */
+const _camE = new THREE.Euler(0, 0, 0, 'YXZ');
 function updateCamera(dt, core) {
   const b = player.body;
   _tmp.copy(core); _tmp.y += 1.15;
@@ -2263,11 +2802,11 @@ function updateCamera(dt, core) {
   const want = lerp(6.2, 7.6, mistT) + (player.radius - CFG.cond.radius) * 3;
   // colisão da câmera com o cenário
   _d.copy(camFwd).negate();
-  const h = raycast(camState.target, _d, want + 0.3, { skipGrate: true });
+  const h = raycast(camState.target, _d, want + 0.3, OPT_GRATE);
   const lim = h ? Math.max(0.6, h.t - 0.3) : want;
   camState.curDist = lim < camState.curDist ? lim : Math.min(lim, camState.curDist + 8 * dt);
   camera.position.copy(camState.target).addScaledVector(camFwd, -camState.curDist);
-  camera.quaternion.setFromEuler(new THREE.Euler(camState.pitch, camState.yaw, 0, 'YXZ'));
+  camera.quaternion.setFromEuler(_camE.set(camState.pitch, camState.yaw, 0, 'YXZ'));
   // FOV dinâmico: abre com a velocidade, principalmente no ar
   const sp = b.vel.length(), air = simTime - player.lastGround > 0.15;
   const fov = 72 + (air ? clamp((sp - 9) / 26, 0, 1) * 24 : clamp((sp - 10) / 30, 0, 1) * 8);
@@ -2281,11 +2820,24 @@ function updateCamera(dt, core) {
 let playing = false, locked = false;
 const overlay = document.getElementById('overlay');
 function startPlay() {
+  sound.init(); sound.setVolume(sound.vol);
+  if (!started) { started = true; stats.start = simTime; document.body.classList.remove('title'); hint('move'); respawnQuiet(); }
+  summaryOpen = false; ui.summary.classList.remove('on'); document.body.classList.remove('summary');
+  document.body.classList.remove('paused');
   playing = true; overlay.classList.add('hide');
   try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => toast('Mova o mouse para girar a câmera')); }
   catch { toast('Mova o mouse para girar a câmera'); }
 }
-function pause() { playing = false; mouse.left = mouse.right = false; gArms.length = 0; releaseAllArms(); overlay.classList.remove('hide'); document.getElementById('goBtn').textContent = 'Clique para continuar'; }
+function respawnQuiet() { // início: jogador no ponto de partida, câmera atrás dele
+  const b = player.body; b.pos.copy(SPAWN); b.prev.copy(SPAWN); b.vel.set(0, 0, 0);
+  camState.target.copy(SPAWN); camState.yaw = 0; camState.pitch = -0.18;
+}
+function pause() {
+  if (summaryOpen) { playing = false; return; }
+  document.body.classList.add('paused');
+  $('ovKicker').textContent = 'Pausado'; $('ovTitle').textContent = 'Bruma';
+  $('ovSub').textContent = `Nível ${evo.level} · ${LEVELS[evo.level - 1].name} · ${evo.kills} abates · ${CHECKPOINTS[cpIndex].name}`;
+  playing = false; mouse.left = mouse.right = false; gArms.length = 0; releaseAllArms(); overlay.classList.remove('hide'); document.getElementById('goBtn').textContent = 'Continuar'; }
 document.addEventListener('pointerlockchange', () => {
   const was = locked; locked = document.pointerLockElement === renderer.domElement;
   if (was && !locked) pause();
@@ -2319,11 +2871,12 @@ addEventListener('keydown', (e) => {
   if (!keys[e.code]) {
     if (e.code === 'Space') player.jumpPressed = simTime;
     if (e.code === 'KeyF') toggleLock();
-    if (e.code === 'KeyR') respawn();
+    if (e.code === 'KeyR' && started) respawn();
     if (e.code === 'KeyT') resetPuzzles();
     if (e.code === 'KeyC') { grabMode = !grabMode; toast(grabMode ? 'Modo braços: cliques sempre agarram' : 'Modo contextual: aço ao mirar metal'); }
     if (e.code === 'Escape' && playing && !locked) pause();
     if (e.code === 'KeyX' && playing) steelShard();
+    if (e.code === 'KeyM') setMuted(sound.toggleMute());
     if (e.code === 'KeyG' && playing) { // chicote: 1 braço extra (2 no nível 3) na direção da mira
       for (let k = 0; k < (evo.level >= 3 ? 2 : 1); k++) {
         const i = freeArm(true); if (i < 0) break;
@@ -2414,7 +2967,18 @@ function levelBanner(title, text) {
 const armUI = [0, 1, 2, 3].map((i) => { const el = $('arm' + i); return { el, label: el.querySelector('span'), bar: el.querySelector('i') }; });
 Object.assign(ui, { armLen: $('armLenV'), mode: $('mode'), timer: $('timer'),
   evo: $('evo'), evoName: $('evoName'), evoKills: $('evoKills'), evoB: $('evoB'), evoNext: $('evoNext'), shardV: $('shardV'),
-  altCap: $('altCap'), hurt: $('hurt'), lvBanner: $('lvBanner'), lvTitle: $('lvTitle'), lvText: $('lvText') });
+  altCap: $('altCap'), hurt: $('hurt'), lvBanner: $('lvBanner'), lvTitle: $('lvTitle'), lvText: $('lvText'),
+  hints: $('hints'), hintTitle: $('hintTitle'), hintText: $('hintText'), fall: $('fall'), fallT: $('fallT'), fallLv: $('fallLv'),
+  summary: $('summary'), sumLead: $('sumLead'), sumGrid: $('sumGrid'), snd: $('sndBtn') });
+function setMuted(m) { ui.snd.classList.toggle('off', m); $('muteC').checked = m; }
+setMuted(sound.muted); $('volR').value = Math.round(sound.vol * 100);
+$('volR').addEventListener('input', (e) => { sound.init(); sound.setVolume(e.target.value / 100); if (sound.muted) setMuted(sound.toggleMute()); });
+$('muteC').addEventListener('change', (e) => { if (e.target.checked !== sound.muted) setMuted(sound.toggleMute()); });
+$('shakeC').addEventListener('change', (e) => { shakeOn = e.target.checked; trauma = 0; });
+ui.snd.addEventListener('click', () => { sound.init(); setMuted(sound.toggleMute()); });
+$('restartBtn').addEventListener('click', () => { respawn(); startPlay(); });
+$('sumGo').addEventListener('click', startPlay);
+$('sumAgain').addEventListener('click', () => location.reload());
 $('evoMut').innerHTML = LEVELS.map((L, i) => `<li>N${i + 1} · ${L.mut}</li>`).join('');
 const evoItems = [...$('evoMut').children];
 const objList = $('objList');
@@ -2426,7 +2990,7 @@ OBJ.forEach((o, i) => { objItems[i].querySelector('b').textContent = o.t; objIte
    12. LAÇO PRINCIPAL
    ===================================================================== */
 const renderCore = new V3();
-let acc = 0, last = performance.now();
+let acc = 0, last = performance.now(), hudT = 0;
 function syncMeshes(alpha, dt) {
   for (const b of bodies) {
     if (!b.mesh) continue;
@@ -2439,21 +3003,41 @@ function syncMeshes(alpha, dt) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (playing) {
-    updateModeAndMass(dt);
-    updateAltitude();
-    updateTargeting();
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; // o 1º timestamp do rAF pode ser anterior a "last"
+  const attract = !started; // tela inicial: o mundo segue vivo (patrulhas) atrás do menu
+  if (playing || attract) {
+    if (playing) { updateModeAndMass(dt); updateAltitude(); updateTargeting(); }
     acc += dt;
     let n = 0;
     while (acc >= CFG.dt && n < CFG.maxSubsteps) { physicsStep(CFG.dt); simTime += CFG.dt; acc -= CFG.dt; n++; }
     if (n === CFG.maxSubsteps) acc = 0;
-    updateArms(dt);
     updateEnemies(dt);
+  }
+  if (playing) {
+    updateArms(dt);
     player.invuln -= dt; evo.shardCd = Math.max(0, evo.shardCd - dt);
     updateCourse(dt);
     willGrab = clickWillGrab();
-    if (player.body.pos.y < -8) respawn(); // caiu num abismo: volta ao checkpoint
+    // caiu num abismo: tela de queda; R (ou 5 s) reinicia a fase no checkpoint, preservando a evolução
+    if (!fallen && player.body.pos.y < -8) {
+      fallen = true; fallT = 5; stats.falls++; fallPos.copy(player.body.pos); releaseAllArms();
+      ui.fallLv.textContent = `Nível de evolução preservado: ${evo.level} · ${LEVELS[evo.level - 1].name}`;
+      ui.fall.classList.add('on'); sound.puff(true);
+    }
+    if (fallen) {
+      const fb = player.body; fb.pos.copy(fallPos); fb.prev.copy(fallPos); fb.vel.set(0, 0, 0);
+      fallT -= dt; ui.fallT.textContent = `retorno automático em ${Math.ceil(fallT)} s`;
+      if (fallT <= 0) respawn();
+    }
+    // estatísticas, dicas e fim de jogo
+    stats.maxSpeed = Math.max(stats.maxSpeed, player.body.vel.length());
+    stats.impulse += player.steel.F * dt;
+    probeHints(dt);
+    if (course.end >= 0 && !summaryDone) {
+      let alive = 0; for (const e of enemies) if (!e.dead) alive++;
+      if (alive === 0) showSummary();
+      else if (!topToast) { topToast = true; toast(`Topo alcançado! Derrote os ${alive} inimigos restantes para concluir a Torre`); }
+    }
     for (const b of bodies) if (!b.isPlayer && !b.enemy && b.pos.y < -10) {
       if (b.weapon) { b.ghost = true; b.vel.set(0, 0, 0); continue; } // lança perdida no abismo
       b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0);
@@ -2465,8 +3049,10 @@ function frame(now) {
   syncMeshes(alpha, playing ? dt : 0);
   updateMistBody(dt, renderCore, b.vel);
   updateTentacles(dt, renderCore);
-  updateCamera(dt, renderCore);
-  updateLines(dt, renderCore);
+  if (started) updateCamera(dt, renderCore); else orbitCamera(now);
+  applyShake(dt, now / 1000);
+  lines.visible = started;
+  if (started) updateLines(dt, renderCore);
   renderArms(renderCore);
   updateTrail(dt, renderCore, b.vel);
   updateCourseVisuals(dt);
@@ -2482,7 +3068,19 @@ function frame(now) {
   const near = player.mode === 'mist' ? clamp(1 - Math.abs(player.altitude - CFG.mistCeiling) / 3, 0, 1) : 0;
   capRing.material.opacity += (near * 0.6 - capRing.material.opacity) * Math.min(1, 8 * dt);
   sun.position.set(renderCore.x + 28, 60, renderCore.z + 22); sun.target.position.copy(renderCore); sun.target.updateMatrixWorld();
-  updateHUD();
+  updateHints(playing ? dt : 0);
+  // áudio: camadas contínuas seguem o estado do jogador
+  if (sound.ready) {
+    const st = player.steel;
+    sndState.speed = playing ? b.vel.length() : 0; sndState.mist = mistT; sndState.mass = player.mass;
+    sndState.overCap = player.mode === 'mist' ? clamp((player.altitude - CFG.mistCeiling) / 3, 0, 1) : 0;
+    sndState.grounded = simTime - player.lastGround < 0.15;
+    sndState.steelPower = playing ? st.power : 0; sndState.steelDir = st.dir || 1; sndState.steelF = st.F;
+    sndState.steelDist = st.target ? st.target.dist : 0; sndState.steelRange = CFG.steelRange; sndState.hasTarget = playing && !!st.target;
+    sound.update(dt, sndState);
+  }
+  hudT -= dt;
+  if (hudT <= 0) { hudT = 1 / 30; updateHUD(); } // HUD (DOM) a 30 Hz basta
   renderer.render(scene, camera);
 }
 function onResize() {
@@ -2494,12 +3092,13 @@ addEventListener('resize', onResize); onResize();
 
 // Acesso de depuração pelo console: BRUMA.player, BRUMA.CFG…
 window.BRUMA = { player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
-  enemies, evo, essences, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
+  enemies, evo, essences, sound, stats, showSummary, get trauma() { return trauma; }, get fallen() { return fallen; }, startPlay, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
   shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; } };
 applyLevel(1, false);
-overlay.addEventListener('click', startPlay);
-document.getElementById('goBtn').textContent = 'Clique para entrar na bruma';
+$('goBtn').addEventListener('click', startPlay);
+document.getElementById('goBtn').textContent = 'JOGAR';
+document.body.classList.add('title');
 requestAnimationFrame(frame);
 </script>
 <script>
