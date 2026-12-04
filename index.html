@@ -1,0 +1,1846 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bruma — Torre de Testes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+/*
+  VOICE: tátil, técnico, silencioso — um protótipo de game feel, nada de enfeite.
+  IDEA: um campo de testes de física (Human Fall Flat) visto através de um HUD alomântico.
+  PICTURE: a própria arena 3D em tela cheia; o HUD é vidro escuro nas bordas.
+  COLOUR and TYPE: pastéis claros no mundo, grafite + azul-aço (#4da3ff) no HUD; Sora.
+  LAYOUT: status no canto inferior esquerdo, retícula ao centro, telemetria embaixo, teclas à direita.
+*/
+:root{color-scheme:dark;--glass:rgba(16,20,28,.64);--ink:#eef2f8;--dim:#9aa6b8;--steel:#4da3ff;--warn:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 Sora,system-ui,sans-serif;color:var(--ink)}
+#app{position:fixed;inset:0}
+#app canvas{display:block}
+.panel{background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#hud{position:fixed;inset:0;pointer-events:none;user-select:none}
+.stats{position:absolute;left:16px;bottom:16px;width:260px}
+.row{display:flex;justify-content:space-between;align-items:baseline}
+.row span,.cell span{color:var(--dim);font-size:13px}
+.bar{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 10px}
+.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#8d96a8,#e6ebf3);border-radius:4px;transition:background .3s}
+.bar.low i{background:linear-gradient(90deg,#b34a4a,var(--warn))}
+.cells{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+.cell b{display:block;font-weight:500;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.alt{margin-top:10px;display:none}
+.alt.on{display:block}
+.alt .bar{margin:4px 0 0}
+.alt .bar i{background:linear-gradient(90deg,#5d7fb0,#a9c7ff)}
+.alt .bar.over i{background:linear-gradient(90deg,#b34a4a,var(--warn))}
+#reticle{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;transition:transform .12s}
+#reticle svg{width:100%;height:100%;overflow:visible}
+#reticle .ring{fill:none;stroke:rgba(255,255,255,.85);stroke-width:1.5}
+#reticle .dot{fill:#fff}
+#reticle .tick{stroke:rgba(255,255,255,.85);stroke-width:2;stroke-linecap:round;transition:transform .12s}
+#reticle.has .ring,#reticle.has .tick{stroke:var(--steel)}
+#reticle.has .dot{fill:var(--steel)}
+#reticle.locked .ring{stroke-dasharray:4 3;stroke-width:2.5}
+#reticle.push{transform:scale(1.25)}
+#reticle.pull{transform:scale(.8)}
+#tgt{position:absolute;left:50%;top:calc(50% + 32px);transform:translateX(-50%);font-size:13px;color:#dcecff;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap}
+#tele{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;display:none}
+#tele.on{display:block}
+#tele b{color:var(--steel);font-weight:700}
+#tele em{font-style:normal;color:#8ff0c2;margin-left:8px}
+.keys{position:absolute;right:16px;bottom:16px;font-size:13px;color:var(--dim)}
+.keys div{display:flex;gap:10px;justify-content:space-between}
+.keys kbd{font:inherit;color:var(--ink);font-weight:500}
+.brand{position:absolute;left:16px;top:14px;font-weight:700;letter-spacing:.02em;color:#1b2230;text-shadow:0 1px 0 rgba(255,255,255,.5)}
+.brand small{font-weight:300;margin-left:8px}
+#toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:var(--glass);opacity:0;transition:opacity .25s;white-space:nowrap}
+#toast.on{opacity:1}
+#overlay{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(24,30,42,.55),rgba(10,12,18,.88));cursor:pointer;padding:16px}
+#overlay.hide{display:none}
+.card{max-width:620px;width:100%}
+.card h1{font-size:52px;line-height:1.05;margin:0 0 6px;font-weight:700}
+.card p{color:#c8d2e2;margin:0 0 18px;font-size:16px}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 24px;font-size:14px;color:#c8d2e2;margin-bottom:22px}
+.ctl kbd{font:inherit;color:#fff;font-weight:500;display:inline-block;min-width:92px}
+.go{display:inline-block;padding:12px 20px;border-radius:10px;background:var(--steel);color:#08111f;font-weight:700;font-size:16px}
+#err{color:var(--warn);margin-top:12px;font-size:13px}
+/* Etapa 2: braços, objetivos */
+#reticle.grab .ring,#reticle.grab .tick{stroke:#ffb347}
+#reticle.grab .dot{fill:#ffb347}
+.arms{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.arm span{color:var(--dim);font-size:12px;white-space:nowrap}
+.arm .bar{height:5px;margin:3px 0 0}
+.arm .bar i{width:0;background:linear-gradient(90deg,#c58b52,#ffb347)}
+.arm.hold span{color:#ffcf8a}
+.obj{position:absolute;right:16px;top:14px;width:300px;font-size:13px}
+.obj h3{margin:0 0 8px;font-size:14px;font-weight:700;display:flex;justify-content:space-between}
+.obj h3 span{font-variant-numeric:tabular-nums;color:var(--dim);font-weight:500}
+.obj ol{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.obj li{color:var(--dim);padding-left:20px;position:relative}
+.obj li::before{content:'';position:absolute;left:0;top:4px;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--dim)}
+.obj li b{display:block;font-weight:500}
+.obj li.cur{color:var(--ink)}
+.obj li.cur::before{border-color:var(--steel);background:rgba(77,163,255,.3)}
+.obj li.done{color:#8ff0c2}
+.obj li.done span{display:none}
+.obj li.done::before{background:#8ff0c2;border-color:#8ff0c2}
+#mode{position:absolute;left:50%;top:calc(50% - 50px);transform:translateX(-50%);font-size:12px;color:#ffcf8a;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap}
+@media(max-width:700px){.keys{display:none}.ctl{grid-template-columns:1fr}.card h1{font-size:38px}.obj{width:220px;font-size:12px}}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div class="brand">BRUMA<small>Etapa 2 · Torre de Testes</small></div>
+  <div class="panel stats">
+    <div class="row"><span>Coesão da Bruma</span><b id="cohV">100</b></div>
+    <div class="bar" id="cohBar"><i id="cohB"></i></div>
+    <div class="cells">
+      <div class="cell"><span>Massa</span><b id="massV">50 kg</b></div>
+      <div class="cell"><span>Estado</span><b id="stateV">Condensado</b></div>
+      <div class="cell"><span>Velocidade</span><b id="spdV">0.0 m/s</b></div>
+      <div class="cell"><span>Altura</span><b id="altV">0.0 m</b></div>
+    </div>
+    <div class="alt" id="altBox">
+      <div class="row"><span>Teto da bruma</span><span id="altCap">6 m</span></div>
+      <div class="bar" id="altBar"><i id="altB"></i></div>
+    </div>
+    <div class="arms">
+      <div class="arm" id="arm0"><span>Braço esq. · livre</span><div class="bar"><i></i></div></div>
+      <div class="arm" id="arm1"><span>Braço dir. · livre</span><div class="bar"><i></i></div></div>
+    </div>
+    <div class="row" style="margin-top:8px"><span>Comprimento dos braços</span><b id="armLenV" style="font-weight:500">2.2 m</b></div>
+  </div>
+  <div id="reticle"><svg viewBox="-22 -22 44 44">
+    <circle class="ring" r="11"/><circle class="dot" r="1.6"/>
+    <line class="tick" x1="0" y1="-20" x2="0" y2="-15"/><line class="tick" x1="0" y1="20" x2="0" y2="15"/>
+    <line class="tick" x1="-20" y1="0" x2="-15" y2="0"/><line class="tick" x1="20" y1="0" x2="15" y2="0"/>
+  </svg></div>
+  <div id="tgt"></div>
+  <div id="mode"></div>
+  <div class="panel obj"><h3>Torre de Testes <span id="timer">--:--</span></h3><ol id="objList"></ol></div>
+  <div id="tele" class="panel"></div>
+  <div class="panel keys">
+    <div><kbd>WASD</kbd><span>mover</span></div>
+    <div><kbd>Espaço</kbd><span>salto / impulso</span></div>
+    <div><kbd>Shift</kbd><span>dispersar</span></div>
+    <div><kbd>E / Q</kbd><span>compactar / aliviar</span></div>
+    <div><kbd>Mouse E / D</kbd><span>aço ou braços</span></div>
+    <div><kbd>C</kbd><span>modo braços</span></div>
+    <div><kbd>Roda</kbd><span>comprimento braço</span></div>
+    <div><kbd>F / meio</kbd><span>travar alvo</span></div>
+    <div><kbd>R / T</kbd><span>checkpoint / puzzles</span></div>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<div id="overlay">
+  <div class="card">
+    <h1>Bruma</h1>
+    <p>Etapa 2: braços de bruma e a Torre de Testes. Retícula azul: os cliques empurram e puxam aço. Retícula laranja: os cliques lançam braços que agarram, puxam e balançam. O percurso de 3 salas começa na abertura da parede norte da arena.</p>
+    <div class="ctl">
+      <div><kbd>WASD</kbd>mover</div>
+      <div><kbd>Mouse</kbd>girar câmera</div>
+      <div><kbd>Botão esquerdo</kbd>empurrar aço · braço esq.</div>
+      <div><kbd>Botão direito</kbd>puxar aço · braço dir.</div>
+      <div><kbd>C</kbd>modo braços (cliques sempre agarram)</div>
+      <div><kbd>Roda do mouse</kbd>encurta / alonga os braços</div>
+      <div><kbd>Shift (segurar)</kbd>dispersar em bruma (10 kg)</div>
+      <div><kbd>Espaço</kbd>salto / impulso de bruma</div>
+      <div><kbd>E (segurar)</kbd>compactar até 140 kg</div>
+      <div><kbd>Q (segurar)</kbd>aliviar até 25 kg</div>
+      <div><kbd>F ou botão do meio</kbd>travar alvo</div>
+      <div><kbd>R</kbd>voltar ao checkpoint</div>
+      <div><kbd>T</kbd>reiniciar puzzles · <kbd style="min-width:0">Esc</kbd> pausa</div>
+    </div>
+    <span class="go" id="goBtn">Carregando…</span>
+    <div id="err"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* =====================================================================
+   1. CONFIGURAÇÃO — todos os números de "game feel" vivem aqui
+   ===================================================================== */
+const CFG = {
+  dt: 1 / 120,            // passo fixo da física (s)
+  maxSubsteps: 8,
+  gravity: 22,            // m/s² (um pouco acima do real para peso tátil)
+  cond: { mass: 50, radius: 0.6, mu: 1.7, drag: 0.04, gScale: 1.0 },   // corpo condensado
+  mist: { mass: 10, radius: 0.22, mu: 0.12, drag: 1.6, gScale: 0.35 },  // corpo disperso
+  massLight: 25, massHeavy: 140,     // limites de Q / E
+  walkSpeed: 7.5, airAccel: 7, glideAccel: 16, glideSpeed: 9,
+  jumpSpeed: 9.5, burstSpeed: 7.5, burstCost: 16,
+  mistCeiling: 6,          // altura máx. acima do solo no estado disperso (m)
+  climbSpeed: 4.5, maxSpeed: 45,
+  steelForce: 1800,        // N — força alomântica máxima (par ação/reação)
+  steelRange: 32,          // m
+  aimCone: 0.19,           // rad (~11°) para travar mira pela retícula
+  steelRamp: 0.12,         // s até a força total
+  coh: { mistDrain: 6, capDrain: 30, massDrain: 8, regen: 20 },
+  // Etapa 2 — braços de bruma (restrição mola-amortecedor)
+  armReach: 9,             // m: alcance do lançamento
+  armMaxForce: 2400,       // N: acima disso o braço cede (140 kg pendurado rompe)
+  armMaxForceMist: 700,    // N: braços finos quando disperso
+  armFreq: 5,              // Hz: rigidez (frequência natural, amortecimento crítico)
+  armLenMin: 1.1, armLenMax: 8, armReel: 5, armShoot: 24,
+};
+const PAL = {
+  floor: '#ebe7df', wallN: 0xd3e4f4, wallS: 0xf5e3d6, wallE: 0xe4f0e4, wallW: 0xece3f6,
+  coral: 0xff8a6b, mint: 0x6fd1b2, sun: 0xffcf5c, lilac: 0xb3a4ff, sky: 0x8cc4f2, stone: 0xf3efe7,
+  steel: 0x434b5a,
+};
+const V3 = THREE.Vector3;
+const UP = new V3(0, 1, 0);
+const ZERO = new V3();
+const AX = ['x', 'y', 'z'];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* =====================================================================
+   2. RENDERIZAÇÃO, CENA E LUZ
+   ===================================================================== */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xdfe5eb, 0.0075); // névoa exponencial suave
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+// Céu em gradiente (esfera invertida)
+scene.add(new THREE.Mesh(
+  new THREE.SphereGeometry(300, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { top: { value: new THREE.Color(0x8fb9e3) }, bot: { value: new THREE.Color(0xf1f3f5) } },
+    vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bot; varying float h; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.05, 0.6, h)), 1.); }',
+  })
+));
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 600);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xbdb6aa, 0.55));
+const sun = new THREE.DirectionalLight(0xfff3e2, 1.7);
+sun.position.set(28, 60, 22);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 160 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+
+/* =====================================================================
+   3. GEOMETRIA DE COLISÃO (AABB, esferas, raios)
+   ===================================================================== */
+const contact = { n: new V3(), depth: 0 };
+
+// Esfera (A) contra caixa (B). Normal aponta de A para B.
+function sphereBox(c, r, bc, bh, out) {
+  const qx = clamp(c.x, bc.x - bh.x, bc.x + bh.x);
+  const qy = clamp(c.y, bc.y - bh.y, bc.y + bh.y);
+  const qz = clamp(c.z, bc.z - bh.z, bc.z + bh.z);
+  const dx = qx - c.x, dy = qy - c.y, dz = qz - c.z;
+  const d2 = dx * dx + dy * dy + dz * dz;
+  if (d2 >= r * r) return false;
+  if (d2 > 1e-12) {
+    const d = Math.sqrt(d2);
+    out.n.set(dx / d, dy / d, dz / d); out.depth = r - d; return true;
+  }
+  // Centro dentro da caixa: sai pelo eixo de menor penetração
+  const px = bh.x - Math.abs(c.x - bc.x), py = bh.y - Math.abs(c.y - bc.y), pz = bh.z - Math.abs(c.z - bc.z);
+  if (px < py && px < pz) { out.n.set(c.x > bc.x ? -1 : 1, 0, 0); out.depth = px + r; }
+  else if (py < pz) { out.n.set(0, c.y > bc.y ? -1 : 1, 0); out.depth = py + r; }
+  else { out.n.set(0, 0, c.z > bc.z ? -1 : 1); out.depth = pz + r; }
+  return true;
+}
+function boxBox(ac, ah, bc, bh, out) {
+  const dx = bc.x - ac.x, dy = bc.y - ac.y, dz = bc.z - ac.z;
+  const ox = ah.x + bh.x - Math.abs(dx); if (ox <= 0) return false;
+  const oy = ah.y + bh.y - Math.abs(dy); if (oy <= 0) return false;
+  const oz = ah.z + bh.z - Math.abs(dz); if (oz <= 0) return false;
+  if (ox < oy && ox < oz) { out.n.set(Math.sign(dx) || 1, 0, 0); out.depth = ox; }
+  else if (oy < oz) { out.n.set(0, Math.sign(dy) || 1, 0); out.depth = oy; }
+  else { out.n.set(0, 0, Math.sign(dz) || 1); out.depth = oz; }
+  return true;
+}
+function sphereSphere(ac, ar, bc, br, out) {
+  out.n.subVectors(bc, ac);
+  const d = out.n.length(), R = ar + br;
+  if (d >= R) return false;
+  if (d < 1e-6) out.n.set(0, 1, 0); else out.n.multiplyScalar(1 / d);
+  out.depth = R - d; return true;
+}
+// Raio x AABB (método das lâminas). Retorna t ou Infinity.
+function rayBox(o, d, c, h) {
+  let tmin = -Infinity, tmax = Infinity;
+  for (const a of AX) {
+    const mn = c[a] - h[a], mx = c[a] + h[a];
+    if (Math.abs(d[a]) < 1e-9) { if (o[a] < mn || o[a] > mx) return Infinity; continue; }
+    let t1 = (mn - o[a]) / d[a], t2 = (mx - o[a]) / d[a];
+    if (t1 > t2) { const s = t1; t1 = t2; t2 = s; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return Infinity;
+  }
+  if (tmax < 0) return Infinity;
+  return tmin >= 0 ? tmin : 0;
+}
+function raySphere(o, d, c, r) {
+  const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z;
+  const b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - r * r;
+  const disc = b * b - cc; if (disc < 0) return Infinity;
+  const t = -b - Math.sqrt(disc); return t >= 0 ? t : (cc < 0 ? 0 : Infinity);
+}
+function boxNormal(p, c, h, out) {
+  let best = -1, ax = 'x';
+  for (const a of AX) { const v = Math.abs((p[a] - c[a]) / h[a]); if (v > best) { best = v; ax = a; } }
+  out.set(0, 0, 0); out[ax] = Math.sign(p[ax] - c[ax]) || 1; return out;
+}
+function closestOnBox(p, c, h, out) {
+  return out.set(clamp(p.x, c.x - h.x, c.x + h.x), clamp(p.y, c.y - h.y, c.y + h.y), clamp(p.z, c.z - h.z, c.z + h.z));
+}
+
+/* =====================================================================
+   4. MUNDO: corpos estáticos, dinâmicos e metais
+   ===================================================================== */
+const statics = [];   // AABBs imóveis (massa infinita)
+const bodies = [];    // corpos dinâmicos (índice 0 = jogador)
+const metals = [];    // tudo que tem linha azul (âncoras + objetos móveis)
+const matCache = {};
+const mat = (c) => (matCache[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: 0.88, metalness: 0, envMapIntensity: 0.35 }));
+const steelMat = () => new THREE.MeshStandardMaterial({
+  color: PAL.steel, metalness: 0.9, roughness: 0.3, emissive: 0x2f7dff, emissiveIntensity: 0,
+});
+
+function addStatic(cx, cy, cz, sx, sy, sz, color, opts = {}) {
+  const center = new V3(cx, cy, cz), half = new V3(sx / 2, sy / 2, sz / 2);
+  const s = { static: true, shape: 'box', center, half, invMass: 0, mu: opts.mu ?? 1, rest: 0.05, grate: !!opts.grate, mesh: null };
+  if (!opts.invisible) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), opts.material || mat(color));
+    m.position.copy(center); m.castShadow = opts.shadow !== false; m.receiveShadow = true;
+    scene.add(m); s.mesh = m;
+  }
+  statics.push(s); return s;
+}
+function addAnchor(name, s, mesh) {
+  s.metal = true;
+  // âncoras longas (vigas) usam o ponto da retícula; as pequenas, o ponto mais próximo do jogador
+  const long = Math.max(s.half.x, s.half.y, s.half.z) > 3;
+  metals.push({ name, mass: Infinity, body: null, box: s, long, mesh, mat: mesh.material, aim: new V3(), dist: 0, kind: 'Âncora fixa' });
+}
+function addSteelPlate(name, cx, cy, cz, sx, sy, sz) {
+  const s = addStatic(cx, cy, cz, sx, sy, sz, null, { material: steelMat() });
+  addAnchor(name, s, s.mesh); return s;
+}
+function addBody(o) {
+  const b = {
+    static: false, shape: o.shape, pos: o.pos.clone(), prev: o.pos.clone(), vel: new V3(), force: new V3(),
+    half: o.half || null, r: o.r || 0, mass: o.mass, invMass: 1 / o.mass, mu: o.mu ?? 0.5, rest: o.rest ?? 0.15,
+    drag: o.drag ?? 0.02, gScale: 1, grounded: false, mesh: o.mesh || null, isPlayer: !!o.isPlayer,
+    bound: o.shape === 'sphere' ? o.r : o.half.length(), home: o.pos.clone(),
+  };
+  bodies.push(b); return b;
+}
+function addMetalBox(name, x, y, z, sx, sy, sz, mass, mu = 0.5) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), steelMat());
+  m.castShadow = m.receiveShadow = true; scene.add(m);
+  const b = addBody({ shape: 'box', pos: new V3(x, y, z), half: new V3(sx / 2, sy / 2, sz / 2), mass, mu, mesh: m });
+  b.metal = true;
+  metals.push({ name, mass, body: b, mesh: m, mat: m.material, aim: new V3(), dist: 0, kind: 'Móvel' });
+}
+function addMetalSphere(name, x, y, z, r, mass) {
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), steelMat());
+  m.material.flatShading = true;
+  m.castShadow = m.receiveShadow = true; scene.add(m);
+  const b = addBody({ shape: 'sphere', pos: new V3(x, y, z), r, mass, mu: 0.06, rest: 0.3, mesh: m });
+  b.metal = true;
+  metals.push({ name, mass, body: b, mesh: m, mat: m.material, aim: new V3(), dist: 0, kind: 'Móvel' });
+}
+
+// ---- Jogador (precisa ser o corpo de índice 0) ----
+const SPAWN = new V3(0, 1.2, 24);
+const pBody = addBody({ shape: 'sphere', pos: SPAWN, r: CFG.cond.radius, mass: CFG.cond.mass, mu: CFG.cond.mu, rest: 0, drag: CFG.cond.drag, isPlayer: true });
+
+// ---- Piso com grade (textura compartilhada, repetição por tamanho) ----
+let FLOOR_TEX = null;
+function floorMaterial(w, d) {
+  const t = FLOOR_TEX.clone(); t.repeat.set(w / 4, d / 4); t.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, envMapIntensity: 0.3 });
+}
+
+// ---- Arena ----
+function buildArena() {
+  // Piso com grade de 2 m
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const g = cv.getContext('2d');
+  g.fillStyle = PAL.floor; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = '#d9d3c7'; g.lineWidth = 4; g.strokeRect(0, 0, 256, 256);
+  g.strokeStyle = '#e3ded4'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 256); g.moveTo(0, 128); g.lineTo(256, 128); g.stroke();
+  FLOOR_TEX = new THREE.CanvasTexture(cv);
+  FLOOR_TEX.wrapS = FLOOR_TEX.wrapT = THREE.RepeatWrapping;
+  FLOOR_TEX.colorSpace = THREE.SRGBColorSpace; FLOOR_TEX.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  addStatic(0, -0.5, 0, 90, 1, 90, null, { material: floorMaterial(90, 90), shadow: false });
+
+  // Paredes perimetrais (22 m)
+  const H = 22;
+  // parede norte com abertura (x 20..26, 6 m de altura) para a Torre de Testes
+  addStatic(-13, H / 2, -45.5, 66, H, 1, PAL.wallN, { shadow: false });
+  addStatic(36, H / 2, -45.5, 20, H, 1, PAL.wallN, { shadow: false });
+  addStatic(23, 14, -45.5, 6, 16, 1, PAL.wallN, { shadow: false });
+  addStatic(0, H / 2, 45.5, 92, H, 1, PAL.wallS, { shadow: false });
+  addStatic(45.5, H / 2, 0, 1, H, 90, PAL.wallE, { shadow: false });
+  addStatic(-45.5, H / 2, 0, 1, H, 90, PAL.wallW, { shadow: false });
+
+  // Vigas de aço no alto (âncoras longas) + argolas penduradas
+  addSteelPlate('Viga de Aço Norte', 0, 18, -10, 90, 0.6, 0.6);
+  addSteelPlate('Viga de Aço Sul', 0, 18, 10, 90, 0.6, 0.6);
+  const chainMat = mat(0x6b7384);
+  for (const z of [-10, 10]) for (const x of [-24, -8, 8, 24]) {
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 6), chainMat);
+    chain.position.set(x, 16.2, z); scene.add(chain);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.11, 10, 28), steelMat());
+    ring.position.set(x, 14.1, z); ring.castShadow = true; scene.add(ring);
+    const col = addStatic(x, 14.1, z, 1.4, 1.4, 0.24, null, { invisible: true });
+    addAnchor('Argola de Aço', col, ring);
+  }
+
+  // Placas de aço no chão (para se lançar)
+  addSteelPlate('Placa de Aço (chão)', 0, 0.05, 0, 3, 0.1, 3);
+  addSteelPlate('Placa de Aço (chão)', -18, 0.05, 6, 3, 0.1, 3);
+  addSteelPlate('Placa de Aço (chão)', 18, 0.05, 14, 3, 0.1, 3);
+  addSteelPlate('Placa de Aço (chão)', 8, 0.05, -20, 3, 0.1, 3);
+  // Placas nas paredes
+  addSteelPlate('Placa de Parede', -12, 4, -44.88, 2.4, 2.4, 0.24);
+  addSteelPlate('Placa de Parede', 6, 9, -44.88, 2.4, 2.4, 0.24);
+  addSteelPlate('Placa de Parede', -2, 15, -44.88, 2.4, 2.4, 0.24);
+  addSteelPlate('Placa de Parede', 44.88, 6, -8, 0.24, 2.4, 2.4);
+  addSteelPlate('Placa de Parede', 44.88, 12, 12, 0.24, 2.4, 2.4);
+  addSteelPlate('Placa de Parede', -44.88, 5, 20, 0.24, 2.4, 2.4);
+
+  // Torres de plataformas (leste)
+  const tower = (x, top, z, s, color) => {
+    addStatic(x, top - 0.4, z, s, 0.8, s, color);
+    addStatic(x, (top - 0.8) / 2, z, 1.4, top - 0.8, 1.4, PAL.stone);
+  };
+  tower(30, 4, 4, 8, PAL.coral);
+  tower(34, 9, -14, 7, PAL.mint);
+  tower(22, 14, -30, 6, PAL.sun);
+  addSteelPlate('Placa de Aço (plataforma)', 34, 9.05, -14, 1.6, 0.1, 1.6);
+  addSteelPlate('Placa de Aço (plataforma)', 22, 14.05, -30, 1.6, 0.1, 1.6);
+
+  // Paredão de escalada (oeste) + degraus
+  addStatic(-32, 6, -12, 3, 12, 16, PAL.lilac);
+  addStatic(-25, 1.5, -2, 4, 3, 4, PAL.sun);
+  addStatic(-6, 0.6, -2, 3, 1.2, 1.2, PAL.mint);
+  addStatic(8, 0.5, -12, 4, 1, 4, PAL.sky);
+  addStatic(8, 1.5, -15, 4, 1, 2, PAL.sky);
+
+  // Sala da GRADE (sudoeste): só a bruma dispersa atravessa as barras
+  const rx = -34, rz = 34;
+  addStatic(rx - 6.25, 2, rz, 0.5, 4, 12, PAL.stone);
+  addStatic(rx + 6.25, 2, rz, 0.5, 4, 12, PAL.stone);
+  addStatic(rx, 2, rz + 6.25, 12.5, 4, 0.5, PAL.stone);
+  addStatic(rx, 4.25, rz, 13, 0.5, 13, PAL.lilac);
+  addStatic(rx, 2, rz - 6.1, 12, 4, 0.3, null, { invisible: true, grate: true });
+  const bars = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 6), mat(0x59606e), 34);
+  for (let i = 0; i < 34; i++) {
+    bars.setMatrixAt(i, new THREE.Matrix4().makeTranslation(rx - 5.8 + i * 0.35, 2, rz - 6.1));
+  }
+  bars.castShadow = true; scene.add(bars);
+  addStatic(rx, 0.06, rz - 6.1, 12, 0.12, 0.3, 0x59606e, { invisible: false, grate: true });
+
+  // Sala da FRESTA (sudeste): vão de 0,55 m sob a parede
+  const cx = 33, cz = 34;
+  addStatic(cx - 7.25, 2.25, cz, 0.5, 4.5, 12.5, PAL.stone);
+  addStatic(cx + 7.25, 2.25, cz, 0.5, 4.5, 12.5, PAL.stone);
+  addStatic(cx, 2.25, cz + 6.25, 14.5, 4.5, 0.5, PAL.stone);
+  addStatic(cx, 4.75, cz, 15, 0.5, 13, PAL.coral);
+  addStatic(cx, 0.55 + 1.85, cz - 6.25, 14, 3.7, 0.5, PAL.stone);
+
+  // Metais móveis
+  addMetalBox('Caixa de Aço', 3, 0.4, 10, 0.8, 0.8, 0.8, 20);
+  addMetalBox('Caixa de Aço', -3, 0.4, 10, 0.8, 0.8, 0.8, 20);
+  addMetalBox('Caixa de Aço', 9, 0.4, -4, 0.8, 0.8, 0.8, 20);
+  addMetalBox('Caixa de Aço', -9, 0.4, -6, 0.8, 0.8, 0.8, 20);
+  addMetalBox('Caixa de Aço', 30, 4.4, 4, 0.8, 0.8, 0.8, 20);
+  addMetalBox('Caixa de Aço', rx, 0.4, rz + 1, 0.8, 0.8, 0.8, 20);
+  addMetalSphere('Esfera de Aço', 11, 0.55, 5, 0.55, 80);
+  addMetalSphere('Esfera de Aço', -12, 0.55, 15, 0.55, 80);
+  addMetalBox('Barra de Ferro', 1, 0.07, 16, 2.4, 0.14, 0.14, 8, 0.45);
+  addMetalBox('Barra de Ferro', -5, 0.07, -14, 0.14, 0.14, 2.4, 8, 0.45);
+  addMetalBox('Barra de Ferro', 14, 0.07, 9, 2.4, 0.14, 0.14, 8, 0.45);
+  addMetalBox('Barra de Ferro', cx, 0.07, cz + 2, 2.4, 0.14, 0.14, 8, 0.45);
+  addMetalBox('Bloco de Aço', -16, 0.7, -16, 1.4, 1.4, 1.4, 200, 0.6);
+}
+buildArena();
+
+/* =====================================================================
+   5. FÍSICA — integração semi-implícita + impulsos com atrito de Coulomb
+   ===================================================================== */
+const _rv = new V3(), _t = new V3(), _tmp = new V3(), _d = new V3();
+let simTime = 0;
+
+function far(A, cB, hB) { // rejeição rápida (broadphase) contra AABB
+  const r = A.bound + 0.05;
+  return Math.abs(A.pos.x - cB.x) > hB.x + r || Math.abs(A.pos.y - cB.y) > hB.y + r || Math.abs(A.pos.z - cB.z) > hB.z + r;
+}
+function farBodies(A, B) {
+  const r = A.bound + B.bound;
+  return A.pos.distanceToSquared(B.pos) > r * r;
+}
+
+// Resolve um contato A↔B: correção posicional + impulso normal + atrito/tração.
+function resolve(A, B, n, depth) {
+  const iA = A.invMass, iB = B.static ? 0 : B.invMass, iS = iA + iB;
+  if (iS <= 0) return;
+  const corr = Math.max(depth - 0.003, 0) / iS * 0.9;
+  A.pos.addScaledVector(n, -corr * iA);
+  if (iB) B.pos.addScaledVector(n, corr * iB);
+
+  if (n.y < -0.55) { A.grounded = true; if (A.isPlayer) player.groundN.copy(n).negate(); }
+  if (!B.static && n.y > 0.55) B.grounded = true;
+  if (A.isPlayer && Math.abs(n.y) < 0.5) { player.wallContact = true; player.wallN.copy(n).negate(); }
+
+  // Segmentos de dobradiça: massa "infinita" no contato, mas o impulso vira torque
+  const H = B.hinge && !B.hinge.locked ? B.hinge : null;
+  let vB = B.static ? ZERO : B.vel;
+  if (H) { closestOnBox(A.pos, B.center, B.half, _cp); vB = hingeVelAt(H, _cp, _hv); }
+  _rv.subVectors(vB, A.vel);
+  const vn = _rv.dot(n);
+  if (vn >= 0) return;
+  const e = vn < -2 ? Math.max(A.rest, B.rest) : 0;
+  const jn = -(1 + e) * vn / iS;
+  A.vel.addScaledVector(n, -jn * iA);
+  if (iB) B.vel.addScaledVector(n, jn * iB);
+  if (H) hingeImpulse(H, _cp, _J.copy(n).multiplyScalar(jn)); // peso de quem pisa gira a ponte
+
+  // Atrito. Para o jogador no chão, o atrito é a TRAÇÃO: ele "agarra" o piso
+  // e só desliza se a força externa (ex.: aço) superar μ·N — daí a ancoragem.
+  _rv.subVectors(vB, A.vel);
+  if (A.isPlayer && n.y < -0.5) _rv.add(player.traction);
+  else if (A.isPlayer && player.climbing && Math.abs(n.y) < 0.5) _rv.y += CFG.climbSpeed; // garras na parede
+  _t.copy(_rv).addScaledVector(n, -_rv.dot(n));
+  const vt = _t.length();
+  if (vt < 1e-6) return;
+  _t.multiplyScalar(1 / vt);
+  const jt = Math.min(vt / iS, A.mu * B.mu * jn);
+  A.vel.addScaledVector(_t, jt * iA);
+  if (iB) B.vel.addScaledVector(_t, -jt * iB);
+  if (H) hingeImpulse(H, _cp, _J.copy(_t).multiplyScalar(-jt));
+}
+
+function collidePair(A, B) {
+  const bc = B.static ? B.center : B.pos;
+  let hit;
+  if (A.shape === 'sphere') {
+    hit = B.shape === 'sphere' ? sphereSphere(A.pos, A.r, bc, B.r, contact) : sphereBox(A.pos, A.r, bc, B.half, contact);
+  } else if (B.shape === 'sphere') {
+    hit = sphereBox(bc, B.r, A.pos, A.half, contact); if (hit) contact.n.negate();
+  } else hit = boxBox(A.pos, A.half, bc, B.half, contact);
+  if (hit) resolve(A, B, contact.n, contact.depth);
+}
+
+function physicsStep(dt) {
+  playerPreStep(dt); // controles + forças alomânticas + braços (lê os contatos do passo anterior)
+  for (const H of hinges) stepHinge(H, dt);
+  for (const b of bodies) {
+    b.prev.copy(b.pos);
+    const sp = b.vel.length();
+    b.force.addScaledVector(b.vel, -b.drag * sp);           // arrasto quadrático
+    b.vel.addScaledVector(b.force, b.invMass * dt);
+    b.vel.y -= CFG.gravity * b.gScale * dt;
+    const sp2 = b.vel.length();
+    if (sp2 > CFG.maxSpeed) b.vel.multiplyScalar(CFG.maxSpeed / sp2);
+    b.pos.addScaledVector(b.vel, dt);
+    b.force.set(0, 0, 0);
+    b.grounded = false;
+  }
+  player.wallContact = false;
+  const mistPass = player.mode === 'mist';
+  for (let it = 0; it < 2; it++) {
+    for (let i = 0; i < bodies.length; i++) {
+      const A = bodies[i];
+      for (const S of statics) {
+        if (S.grate && A.isPlayer && mistPass) continue; // a bruma flui pela grade
+        if (far(A, S.center, S.half)) continue;
+        collidePair(A, S);
+      }
+      for (let j = i + 1; j < bodies.length; j++) {
+        const B = bodies[j];
+        if (farBodies(A, B)) continue;
+        collidePair(A, B);
+      }
+    }
+  }
+}
+
+// Raycast no mundo (estáticos e, opcionalmente, dinâmicos)
+const hitInfo = { t: 0, point: new V3(), normal: new V3(), body: null, box: null };
+function raycast(o, d, maxT, opt = {}) {
+  let best = maxT, hb = null, hs = null;
+  for (const S of statics) {
+    if (opt.skipGrate && S.grate) continue;
+    const t = rayBox(o, d, S.center, S.half);
+    if (t < best) { best = t; hs = S; hb = null; }
+  }
+  if (opt.dynamic) for (const b of bodies) {
+    if (b.isPlayer) continue;
+    const t = b.shape === 'sphere' ? raySphere(o, d, b.pos, b.r) : rayBox(o, d, b.pos, b.half);
+    if (t < best) { best = t; hb = b; hs = null; }
+  }
+  if (!hb && !hs) return null;
+  hitInfo.t = best; hitInfo.point.copy(o).addScaledVector(d, best);
+  hitInfo.body = hb; hitInfo.box = hs;
+  if (hb && hb.shape === 'sphere') hitInfo.normal.subVectors(hitInfo.point, hb.pos).normalize();
+  else if (hb) boxNormal(hitInfo.point, hb.pos, hb.half, hitInfo.normal);
+  else boxNormal(hitInfo.point, hs.center, hs.half, hitInfo.normal);
+  return hitInfo;
+}
+
+/* =====================================================================
+   5b. ETAPA 2 — corpos articulados, portas, botão e a Torre de Testes
+   ===================================================================== */
+// ---- Dobradiças: corpo rígido com 1 grau de liberdade (θ, ω, I) ----
+// Recebem torque da gravidade (elementos de massa), dos contatos (peso de
+// quem pisa, via resolve()) e dos braços de bruma. Colisão: segmentos AABB
+// recalculados a cada passo a partir da rotação.
+const hinges = [];
+const _hq = new THREE.Quaternion(), _hm = new THREE.Matrix4(), _cp = new V3(), _hv = new V3(), _J = new V3(), _r = new V3(), _tmp2 = new V3();
+function addHinge(o) {
+  const H = {
+    name: o.name, pivot: o.pivot.clone(), axis: o.axis.clone().normalize(), th: o.theta, th0: o.theta, w: 0,
+    min: o.min, max: o.max, damp: o.damp ?? 0.6, locked: !!o.locked, I: 0.05, segs: [], elems: [],
+    group: new THREE.Group(), q: new THREE.Quaternion(),
+  };
+  H.group.position.copy(H.pivot); scene.add(H.group);
+  for (const p of o.parts) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(p.h.x * 2, p.h.y * 2, p.h.z * 2), p.material || mat(p.color));
+    m.position.copy(p.c); m.castShadow = m.receiveShadow = true; H.group.add(m);
+    if (p.collide !== false) {
+      const s = { static: true, shape: 'box', center: new V3(), half: new V3(), invMass: 0, mu: p.mu ?? 1, rest: 0.05,
+        grate: false, metal: false, mesh: null, hinge: H, lc: p.c.clone(), lh: p.h.clone() };
+      statics.push(s); H.segs.push(s);
+    }
+    if (p.mass) {
+      H.elems.push({ c: p.c.clone(), m: p.mass });
+      _r.copy(p.c).addScaledVector(H.axis, -p.c.dot(H.axis)); // distância perpendicular ao eixo
+      H.I += p.mass * (_r.lengthSq() + p.h.lengthSq() / 3);
+    }
+  }
+  hingePose(H); hinges.push(H); return H;
+}
+function hingePose(H) {
+  H.q.setFromAxisAngle(H.axis, H.th); H.group.quaternion.copy(H.q);
+  const e = _hm.makeRotationFromQuaternion(H.q).elements; // coluna-maior
+  for (const s of H.segs) {
+    s.center.copy(s.lc).applyQuaternion(H.q).add(H.pivot);
+    // meia-extensão do AABB que envolve o segmento girado: |R|·h
+    s.half.set(
+      Math.abs(e[0]) * s.lh.x + Math.abs(e[4]) * s.lh.y + Math.abs(e[8]) * s.lh.z,
+      Math.abs(e[1]) * s.lh.x + Math.abs(e[5]) * s.lh.y + Math.abs(e[9]) * s.lh.z,
+      Math.abs(e[2]) * s.lh.x + Math.abs(e[6]) * s.lh.y + Math.abs(e[10]) * s.lh.z);
+  }
+}
+function stepHinge(H, dt) {
+  if (H.locked) { H.w = 0; return; }
+  let tau = 0;
+  for (const el of H.elems) {
+    _r.copy(el.c).applyQuaternion(H.q);
+    const mg = el.m * CFG.gravity; // τ = (r × (0, −mg, 0)) · eixo
+    tau += _r.z * mg * H.axis.x - _r.x * mg * H.axis.z;
+  }
+  H.w += (tau / H.I) * dt;
+  H.w *= Math.exp(-H.damp * dt);
+  H.th += H.w * dt;
+  if (H.th < H.min) { H.th = H.min; if (H.w < 0) H.w *= -0.15; }
+  if (H.th > H.max) { H.th = H.max; if (H.w > 0) H.w *= -0.15; }
+  hingePose(H);
+}
+function hingeVelAt(H, p, out) { _r.subVectors(p, H.pivot); return out.crossVectors(H.axis, _r).multiplyScalar(H.w); }
+function hingeImpulse(H, p, J) { // impulso linear J aplicado no ponto p → Δω
+  if (H.locked) return;
+  _r.subVectors(p, H.pivot);
+  H.w += _tmp2.crossVectors(_r, J).dot(H.axis) / H.I;
+}
+function hingeInvMass(H, p, u) { // massa inversa efetiva do ponto p na direção u
+  if (H.locked) return 0;
+  _r.subVectors(p, H.pivot);
+  const k = _tmp2.crossVectors(_r, u).dot(H.axis);
+  return (k * k) / H.I;
+}
+
+// ---- Portas cinemáticas e botão de pressão ----
+const doors = [];
+function addDoor(s, openOffset, speed = 3) {
+  const d = { s, closed: s.center.clone(), open: s.center.clone().add(openOffset), t: 0, want: 0, speed, extra: [] };
+  doors.push(d); return d;
+}
+function updateDoors(dt) {
+  for (const d of doors) {
+    const L = d.closed.distanceTo(d.open);
+    d.t = clamp(d.t + clamp(d.want - d.t, -d.speed * dt / L, d.speed * dt / L), 0, 1);
+    d.s.center.lerpVectors(d.closed, d.open, d.t);
+    if (d.s.mesh) d.s.mesh.position.copy(d.s.center);
+    for (const g of d.extra) g.position.copy(d.s.center);
+  }
+}
+const buttons = [];
+function addButton(x, z, size, need) {
+  const s = addStatic(x, 0.12, z, size, 0.24, size, null, {
+    material: new THREE.MeshStandardMaterial({ color: 0xe2574c, roughness: 0.5, emissive: 0xe2574c, emissiveIntensity: 0.2 }),
+  });
+  const B = { s, need, load: 0, pressed: false, x, z, h: size / 2 };
+  buttons.push(B); return B;
+}
+function updateButtons() {
+  for (const B of buttons) {
+    let load = 0;
+    for (const b of bodies) { // soma a massa de tudo que repousa sobre a placa
+      const hx = b.shape === 'sphere' ? b.r * 0.7 : b.half.x, hz = b.shape === 'sphere' ? b.r * 0.7 : b.half.z;
+      const hy = b.shape === 'sphere' ? b.r : b.half.y;
+      if (Math.abs(b.pos.x - B.x) > B.h + hx || Math.abs(b.pos.z - B.z) > B.h + hz) continue;
+      const bottom = b.pos.y - hy;
+      if (bottom > 0.16 && bottom < 0.5) load += b.mass;
+    }
+    B.load = load;
+    const was = B.pressed; B.pressed = load >= B.need;
+    B.s.mesh.position.y = B.pressed ? 0.03 : 0.12;
+    B.s.mesh.material.color.setHex(B.pressed ? 0x4fd18b : 0xe2574c);
+    B.s.mesh.material.emissive.setHex(B.pressed ? 0x4fd18b : 0xe2574c);
+    if (B.pressed !== was) toast(B.pressed ? 'Botão pressionado: passagem principal aberta' : 'Botão liberado: a passagem fecha');
+  }
+}
+
+// ---- Utilidades de cenário ----
+function addLabel(text, x, y, z, w = 6) {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(18,22,30,.8)'; g.beginPath(); g.roundRect(4, 4, 760, 152, 36); g.fill();
+  g.fillStyle = '#eef2f8'; g.font = '600 64px Sora, system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 384, 84);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true }));
+  sp.scale.set(w, w * 160 / 768, 1); sp.position.set(x, y, z); scene.add(sp);
+  return sp;
+}
+const crateMat = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#c98b5a'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#8a5a3a'; g.lineWidth = 14; g.strokeRect(7, 7, 114, 114);
+  g.lineWidth = 10; g.beginPath(); g.moveTo(12, 12); g.lineTo(116, 116); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, envMapIntensity: 0.3 });
+})();
+function addCrate(x, y, z, s, mass) { // caixa de madeira (não-metálica): só os braços a movem
+  const m = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), crateMat);
+  m.castShadow = m.receiveShadow = true; scene.add(m);
+  return addBody({ shape: 'box', pos: new V3(x, y, z), half: new V3(s / 2, s / 2, s / 2), mass, mu: 0.6, mesh: m });
+}
+
+// ---- A Torre de Testes: 3 salas ao norte da arena (corredor x 7.5..38.5) ----
+let lever, bridge, mainDoor, grateDoor, cellButton, goal, latchPin;
+function buildCourse() {
+  const X = 23;
+  addStatic(X, -0.5, -63.5, 31, 1, 37, null, { material: floorMaterial(31, 37), shadow: false }); // piso sala 1 + borda do abismo
+  addStatic(7, 5.5, -108, 1, 41, 126, PAL.wallW, { shadow: false });
+  addStatic(39, 5.5, -108, 1, 41, 126, PAL.wallE, { shadow: false });
+  addStatic(X, 5.5, -171.5, 33, 41, 1, PAL.wallN, { shadow: false });
+  addLabel('Torre de Testes', X, 8.2, -44.6, 6);
+
+  // ---------- DESAFIO 1: transposição (grade + bloco + botão) ----------
+  addStatic(X, 9.25, -60.5, 31, 0.5, 31, PAL.stone);           // teto: sem voar por cima
+  addStatic(13.75, 13, -76, 12.5, 26, 1, PAL.wallS);
+  addStatic(32.25, 13, -76, 12.5, 26, 1, PAL.wallS);
+  addStatic(X, 16, -76, 6, 20, 1, PAL.wallS);
+  const doorS = addStatic(X, 3, -76, 6, 6, 0.8, null, {
+    material: new THREE.MeshStandardMaterial({ color: 0x59606e, metalness: 0.5, roughness: 0.5 }),
+  });
+  mainDoor = addDoor(doorS, new V3(6.2, 0, 0), 3);              // passagem principal (desliza para a parede)
+  addLabel('1 · Transposição', X, 7.4, -48, 5.5);
+  // cela gradeada: x 30..38.5, z −56..−75.5
+  addStatic(34.25, 4.5, -56, 8.5, 9, 0.5, PAL.stone);
+  addStatic(30, 4.5, -59.5, 0.3, 9, 7, null, { invisible: true, grate: true });
+  addStatic(30, 4.5, -71.25, 0.3, 9, 8.5, null, { invisible: true, grate: true });
+  addStatic(30, 7.5, -65, 0.3, 3, 4, null, { invisible: true, grate: true });
+  const gd = addStatic(30, 3, -65, 0.3, 6, 4, null, { invisible: true, grate: true });
+  grateDoor = addDoor(gd, new V3(0, 5.6, 0), 2.5);              // porta de grade trancada
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x4a515e, metalness: 0.6, roughness: 0.45 });
+  const barGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 6);
+  const zs = []; for (let z = -56.3; z > -75.4; z -= 0.35) zs.push(z);
+  const inst = new THREE.InstancedMesh(barGeo, barMat, zs.length), mm = new THREE.Matrix4();
+  zs.forEach((z, i) => {
+    const inDoor = z < -63 && z > -67; // sobre a porta, só o trecho 6..9 m
+    inst.setMatrixAt(i, mm.makeScale(1, inDoor ? 3 : 9, 1).setPosition(30, inDoor ? 7.5 : 4.5, z));
+  });
+  inst.castShadow = true; scene.add(inst);
+  const doorG = new THREE.Group();
+  for (let z = -63.2; z > -66.9; z -= 0.35) {
+    const bar = new THREE.Mesh(barGeo, barMat); bar.scale.y = 6; bar.position.set(0, 0, z + 65); bar.castShadow = true; doorG.add(bar);
+  }
+  for (const y of [-2.9, 0, 2.9]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 4), barMat); rail.position.y = y; doorG.add(rail); }
+  doorG.position.copy(gd.center); scene.add(doorG); grateDoor.extra.push(doorG);
+  addMetalBox('Bloco de Aço', 34.5, 0.7, -60, 1.4, 1.4, 1.4, 60, 0.5);
+  cellButton = addButton(34.5, -73.3, 4, 55);
+  addLabel('Botão · 55 kg', 34.5, 2.6, -73.3, 3.6);
+  for (const [x, z] of [[15, -54], [15, -68], [34.5, -66]]) {
+    const L = new THREE.PointLight(0xfff0dc, 90, 24, 1.6); L.position.set(x, 8.2, z); scene.add(L);
+  }
+  addCrate(14, 0.45, -52, 0.9, 15); addCrate(15.2, 0.45, -57, 0.9, 15);
+
+  // ---------- DESAFIO 2: abismo com vigas suspensas ----------
+  addStatic(X, -15.5, -105, 31, 1, 46, 0x9aa3b5);              // fundo (cair = checkpoint)
+  for (const z of [-88, -97, -106, -115, -123]) addSteelPlate('Viga Suspensa', X, 15, z, 31, 0.6, 0.6);
+  addSteelPlate('Placa de Parede', 7.62, 8, -100, 0.24, 2.4, 2.4);
+  addSteelPlate('Placa de Parede', 38.38, 8, -112, 0.24, 2.4, 2.4);
+  addStatic(X, -2, -134, 31, 24, 12, PAL.mint);                 // plataforma elevada (topo a 10 m, z −128..−140)
+  addSteelPlate('Placa de Aço (plataforma)', X, 10.05, -131, 2.4, 0.1, 2.4);
+  addSteelPlate('Placa da Encosta', X, 6, -127.88, 3, 3, 0.24);
+  addLabel('2 · Abismo das Vigas', X, 6, -79, 6);
+
+  // ---------- DESAFIO 3: ponte levadiça (balança) + alavanca ----------
+  addStatic(14.25, 6, -142, 13.5, 40, 8, PAL.wallW);           // estreitamento: só se passa pela cauda
+  addStatic(31.75, 6, -142, 13.5, 40, 8, PAL.wallE);
+  addStatic(X, -3.4, -143, 4, 21.2, 6, PAL.stone);             // canal rebaixado de 2 m + sob a cauda (fundo a 7,2 m)
+  addStatic(X, -2.55, -146.5, 4.4, 23.7, 1, PAL.stone);        // pilar do pivô (topo 9,3 m)
+  addStatic(X, -15.5, -151, 31, 1, 10, 0x9aa3b5);              // fundo do vão
+  addStatic(X, -2, -163.5, 31, 24, 15, PAL.sun);               // margem final
+  addLabel('3 · Balança e Alavanca', X, 14.5, -133, 6);
+  // Ponte basculante: tabuleiro de 10 m (20 kg) à frente do pivô, cauda de 4 m (8 kg) atrás.
+  // Torque do tabuleiro: 20·g·5 = 2200 N·m. Contrapeso de 35 kg a 3,3 m na cauda → ponte erguida.
+  // Jogador condensado (50 kg) pisando na cauda também a ergue; disperso (10 kg), não.
+  const parts = [];
+  for (let i = 0; i < 10; i++) parts.push({ c: new V3(0, -0.2, -0.5 - i), h: new V3(2, 0.2, 0.5), color: i % 2 ? 0xc98b5a : 0xbd7f4f, mass: 2 });
+  for (let i = 0; i < 4; i++) parts.push({ c: new V3(0, -0.2, 0.5 + i), h: new V3(2, 0.2, 0.5), color: 0x8a5a3a, mass: 2 });
+  for (const x of [-1.92, 1.92]) parts.push({ c: new V3(x, 0.4, -5), h: new V3(0.06, 0.4, 5), color: 0x6b4a32, collide: false });
+  // pivô 30 cm abaixo da plataforma: a bruma que plana sobre o canal pousa em cima da cauda
+  bridge = addHinge({ name: 'Ponte', pivot: new V3(X, 9.7, -146), axis: new V3(1, 0, 0), theta: 0.5, min: 0, max: 0.5, damp: 0.3, locked: true, parts });
+  _tmp.set(0, 0.62, 3.3).applyQuaternion(bridge.q).add(bridge.pivot);
+  addMetalBox('Contrapeso de Aço', _tmp.x, _tmp.y, _tmp.z, 1.2, 1.2, 1.2, 35, 0.6);
+  // Alavanca: instável no centro; puxada para +z além de 0,35 rad, libera a trava
+  addStatic(19, 10.2, -136, 0.8, 0.4, 0.8, PAL.stone);
+  lever = addHinge({
+    name: 'Alavanca', pivot: new V3(19, 10.45, -136), axis: new V3(1, 0, 0), theta: -0.6, min: -0.6, max: 0.6, damp: 2.5,
+    parts: [{ c: new V3(0, 0.75, 0), h: new V3(0.07, 0.75, 0.07), color: 0x8a5a3a, mass: 3 },
+            { c: new V3(0, 1.55, 0), h: new V3(0.22, 0.22, 0.22), color: PAL.coral, mass: 2 }],
+  });
+  addLabel('Alavanca · braço', 19, 13.1, -135.4, 3.6);
+
+  latchPin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1, 0.35), new THREE.MeshStandardMaterial({ color: 0xe2574c, roughness: 0.5 }));
+  latchPin.position.set(X + 2.35, 10.5, -146.2); latchPin.castShadow = true; scene.add(latchPin);
+  // Objetivo final
+  goal = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 7, 24, 1, true), new THREE.MeshBasicMaterial({
+    color: 0x6fd1b2, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false,
+  }));
+  goal.position.set(X, 13.5, -166); scene.add(goal);
+  const gl = new THREE.PointLight(0x6fd1b2, 120, 22, 1.6); gl.position.set(X, 12, -166); scene.add(gl);
+  addLabel('Fim do percurso', X, 17.8, -166, 5);
+
+  // ---------- extras na arena: caixas de madeira e barras de balanço ----------
+  addCrate(-6, 0.45, 18, 0.9, 15); addCrate(-7.1, 0.45, 18, 0.9, 15); addCrate(-6.55, 1.35, 18, 0.9, 15);
+  addStatic(-20, 9, 25, 6, 0.4, 0.4, 0xc98b5a);
+  addStatic(-29, 10.5, 25, 6, 0.4, 0.4, 0xc98b5a);
+  addLabel('Barras de balanço · braços', -24.5, 12.6, 25, 6);
+}
+buildCourse();
+
+// ---- Checkpoints, objetivos e cronômetro ----
+const CHECKPOINTS = [
+  { name: 'Arena', pos: SPAWN.clone(), test: () => true },
+  { name: 'Sala 1 · Transposição', pos: new V3(23, 1, -49), test: (p) => p.z < -47 && p.x > 8 && p.x < 38 },
+  { name: 'Sala 2 · Abismo', pos: new V3(23, 1, -79), test: (p) => p.z < -77 && p.y > -1 },
+  { name: 'Sala 3 · Ponte', pos: new V3(23, 11, -132), test: (p) => p.z < -129 && p.y > 9 },
+  { name: 'Margem final', pos: new V3(23, 11, -159), test: (p) => p.z < -157 && p.y > 9 },
+];
+let cpIndex = 0;
+const course = { start: -1, end: -1 };
+const OBJ = [
+  { t: 'Desafio 1 · Transposição', d: 'Disperse (Shift) pela grade da cela e empurre o bloco de 60 kg até o botão gigante.', done: () => mainDoor.t > 0.95 },
+  { t: 'Desafio 2 · Catapulta', d: 'Alterne puxar (dir.) e empurrar (esq.) nas vigas suspensas até a plataforma elevada.', done: () => cpIndex >= 3 },
+  { t: 'Desafio 3 · Balança', d: 'Puxe a alavanca com um braço, arranque o contrapeso para o canal (condensado) e cruze a cauda disperso.', done: () => course.end >= 0 },
+];
+const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function updateCourse(dt) {
+  updateButtons();
+  mainDoor.want = grateDoor.want = cellButton.pressed ? 1 : 0;
+  updateDoors(dt);
+  const wasLocked = bridge.locked;
+  bridge.locked = lever.th < 0.35;
+  if (wasLocked !== bridge.locked) toast(bridge.locked ? 'Ponte travada' : 'Trava liberada: a ponte pode girar');
+  const p = player.body.pos;
+  for (let i = cpIndex + 1; i < CHECKPOINTS.length; i++) if (CHECKPOINTS[i].test(p)) {
+    cpIndex = i; toast('Checkpoint: ' + CHECKPOINTS[i].name);
+    if (course.start < 0) course.start = simTime;
+  }
+  if (course.end < 0 && course.start >= 0 && Math.hypot(p.x - 23, p.z + 166) < 2.2 && p.y > 9) {
+    course.end = simTime; toast('Percurso completo em ' + fmtTime(course.end - course.start));
+  }
+  for (const o of OBJ) if (!o.ok && o.done()) o.ok = true;
+}
+function updateCourseVisuals(dt) {
+  latchPin.position.y += ((bridge.locked ? 10.5 : 9.3) - latchPin.position.y) * Math.min(1, 6 * dt);
+  latchPin.material.color.setHex(bridge.locked ? 0xe2574c : 0x4fd18b);
+  goal.rotation.y += dt * 0.6;
+  goal.material.opacity = (course.end >= 0 ? 0.6 : 0.28) + 0.1 * Math.sin(performance.now() / 400);
+}
+function resetPuzzles() {
+  for (const b of bodies) if (!b.isPlayer) { b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0); }
+  for (const H of hinges) { H.th = H.th0; H.w = 0; hingePose(H); }
+  for (const d of doors) d.t = 0;
+  releaseArm(0); releaseArm(1);
+  toast('Puzzles reiniciados');
+}
+
+/* =====================================================================
+   6. JOGADOR — estados, controles, alomancia
+   ===================================================================== */
+const keys = {};
+const mouse = { left: false, right: false, mode: ['steel', 'steel'] }; // cada botão: 'steel' ou 'arm'
+const player = {
+  body: pBody, mode: 'cond', mass: CFG.cond.mass, radius: CFG.cond.radius, cohesion: 100,
+  traction: new V3(), groundN: new V3(0, 1, 0), wallN: new V3(), lastWallN: new V3(), wallContact: false,
+  lastGround: -1, lastWall: -1, lastClimb: -9, mantled: false, climbing: false,
+  jumpPressed: -9, burstCd: 0, altitude: 0, groundY: 0, massMode: 'base', blockedMsgT: 0,
+  wish: new V3(), tentCount: 0, tentDir: new V3(),
+  steel: { power: 0, dir: 0, target: null, locked: false, aim: new V3(), F: 0, anchored: false, candidate: null },
+};
+const camState = { yaw: 0, pitch: -0.18, dist: 6.5, curDist: 6.5, target: new V3().copy(SPAWN), fov: 72 };
+
+function inputWish(out) {
+  const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const sy = Math.sin(camState.yaw), cy = Math.cos(camState.yaw);
+  out.set(-sy * iz + cy * ix, 0, -cy * iz - sy * ix);
+  if (out.lengthSq() > 1) out.normalize();
+  return out;
+}
+
+function playerPreStep(dt) {
+  const b = player.body, now = simTime, st = player.steel;
+  const cond = player.mode === 'cond';
+  if (b.grounded) { player.lastGround = now; player.mantled = false; }
+  if (player.wallContact) { player.lastWall = now; player.lastWallN.copy(player.wallN); }
+  const grounded = now - player.lastGround < 0.1;
+  const wish = inputWish(player.wish);
+  const wl = wish.length();
+
+  b.gScale = cond ? CFG.cond.gScale : CFG.mist.gScale;
+  // Tração desejada no chão (usada pelo solver de atrito)
+  player.traction.copy(wish).multiplyScalar(cond ? CFG.walkSpeed : CFG.walkSpeed * 0.6);
+
+  // Controle aéreo / planar (a bruma "nada" no ar)
+  if (!b.grounded || !cond) {
+    const acc = cond ? CFG.airAccel : CFG.glideAccel, vmax = cond ? CFG.walkSpeed : CFG.glideSpeed;
+    if (wl > 0.01) {
+      const along = (b.vel.x * wish.x + b.vel.z * wish.z) / wl;
+      if (along < vmax * wl) b.force.addScaledVector(wish, acc * b.mass);
+    }
+  }
+
+  // Escalada orgânica: precisa de parede + tentáculos agarrados + empurrar contra ela
+  player.climbing = false;
+  if (cond && now - player.lastWall < 0.08 && player.tentCount > 0) {
+    const into = -wish.dot(player.lastWallN);
+    if (into > 0.3) {
+      player.climbing = true; player.lastClimb = now; b.gScale = 0;
+      b.vel.y += (CFG.climbSpeed - b.vel.y) * Math.min(1, 12 * dt);
+      b.force.addScaledVector(player.lastWallN, -b.mass * 8); // tentáculos puxam contra a parede
+    }
+  }
+  // Transpor a borda no topo da parede
+  if (cond && !player.climbing && !player.mantled && now - player.lastClimb > 0.02 && now - player.lastClimb < 0.25
+      && -wish.dot(player.lastWallN) > 0.3) {
+    b.vel.y = Math.max(b.vel.y, 5.5); b.vel.addScaledVector(player.lastWallN, -3.5); player.mantled = true;
+  }
+  // Tentáculos ajudam a se arrastar no ar em direção às superfícies agarradas
+  if (cond && !grounded && player.tentCount > 0 && wl > 0.1 && wish.dot(player.tentDir) > 0.2) {
+    b.force.addScaledVector(player.tentDir, b.mass * 5);
+  }
+
+  // Salto / impulso de bruma (com buffer de entrada)
+  if (now - player.jumpPressed < 0.12) {
+    if (cond) {
+      if (grounded) {
+        b.vel.y = CFG.jumpSpeed; player.lastGround = -9; player.jumpPressed = -9;
+      } else if (now - player.lastWall < 0.15 && player.tentCount > 0) {
+        b.vel.copy(player.lastWallN).multiplyScalar(8.5); b.vel.y = 9.5;
+        player.jumpPressed = -9; player.lastWall = -9; toast('Salto de parede');
+      }
+    } else if (player.burstCd <= 0 && player.cohesion > CFG.burstCost * 0.5) {
+      b.vel.y = Math.max(b.vel.y, 0) + CFG.burstSpeed;
+      player.cohesion -= CFG.burstCost; player.burstCd = 0.3; player.jumpPressed = -9;
+      smokePuff();
+    }
+  }
+  player.burstCd -= dt;
+
+  // Teto da bruma: acima de 6 m a coesão se rompe e uma força puxa para baixo
+  if (!cond) {
+    const ex = player.altitude - CFG.mistCeiling;
+    if (ex > 0) {
+      b.force.y -= b.mass * (15 + 90 * ex);
+      if (b.vel.y > 0) b.vel.y *= Math.exp(-3 * dt); // a nuvem se esgarça e perde ímpeto
+    }
+  }
+
+  // ---- ALOMANCIA: par ação/reação entre jogador e metal ----
+  const want = (mouse.left && mouse.mode[0] === 'steel') ? 1 : (mouse.right && mouse.mode[1] === 'steel') ? -1 : 0;
+  if (want && st.target) { st.power = Math.min(1, st.power + dt / CFG.steelRamp); st.dir = want; }
+  else st.power = Math.max(0, st.power - dt / 0.08);
+  st.F = 0; st.anchored = false;
+  if (st.power > 0 && st.target) {
+    const m = st.target;
+    const p = metalPoint(m, b.pos, _tmp);
+    _d.subVectors(p, b.pos);
+    const dist = Math.max(_d.length(), 1e-4);
+    _d.multiplyScalar(1 / dist);
+    const fall = clamp(1 - 0.6 * (dist / CFG.steelRange) ** 2, 0.2, 1);
+    const F = CFG.steelForce * st.power * fall;
+    const s = st.dir; // +1 empurra (afasta), -1 puxa (aproxima)
+    b.force.addScaledVector(_d, -s * F);           // reação no jogador
+    if (m.body) m.body.force.addScaledVector(_d, s * F); // ação no metal
+    st.F = F;
+    // Ancorado? (atrito estático do chão segura a componente horizontal)
+    const fy = -s * F * _d.y, fh = F * Math.hypot(_d.x, _d.z);
+    const N = Math.max(0, b.mass * CFG.gravity * b.gScale - fy);
+    st.anchored = grounded && fh < b.mu * N;
+  }
+
+  // ---- BRAÇOS DE BRUMA (Etapa 2) ----
+  armPhysics(b, dt);
+}
+
+// Troca de estado (frame) — dispersar é livre; condensar precisa de espaço
+function sphereFree(p, r) {
+  for (const S of statics) {
+    if (Math.abs(p.x - S.center.x) > S.half.x + r || Math.abs(p.y - S.center.y) > S.half.y + r || Math.abs(p.z - S.center.z) > S.half.z + r) continue;
+    if (sphereBox(p, r, S.center, S.half, contact) && contact.depth > 0.03) return false;
+  }
+  return true;
+}
+function setMode(mode) {
+  player.mode = mode;
+  const b = player.body;
+  if (mode === 'mist') { toast('Dispersa: 10 kg — atravessa grades e frestas'); smokePuff(); }
+  b.mu = mode === 'cond' ? CFG.cond.mu : CFG.mist.mu;
+  b.drag = mode === 'cond' ? CFG.cond.drag : CFG.mist.drag;
+}
+function tryCondense() {
+  const r = CFG.cond.radius, b = player.body;
+  for (const dy of [0, 0.38, 0.7, -0.3]) {
+    _tmp.copy(b.pos); _tmp.y += dy;
+    if (sphereFree(_tmp, r)) {
+      b.pos.copy(_tmp); b.prev.copy(_tmp);
+      player.mass = CFG.cond.mass; setMode('cond'); return true;
+    }
+  }
+  if (simTime - player.blockedMsgT > 1.2) { toast('Sem espaço para condensar'); player.blockedMsgT = simTime; }
+  return false;
+}
+function updateModeAndMass(dt) {
+  const shift = keys.ShiftLeft || keys.ShiftRight;
+  if (player.mode === 'cond' && shift && !keys.KeyE && player.cohesion > 8) setMode('mist');
+  else if (player.mode === 'mist' && (!shift || keys.KeyE || player.cohesion <= 0)) tryCondense();
+
+  const b = player.body;
+  if (player.mode === 'cond') {
+    let tgt = CFG.cond.mass; player.massMode = 'base';
+    if (keys.KeyE && player.cohesion > 1) { tgt = CFG.massHeavy; player.massMode = 'heavy'; }
+    else if (keys.KeyQ && player.cohesion > 1) { tgt = CFG.massLight; player.massMode = 'light'; }
+    player.mass += (tgt - player.mass) * Math.min(1, 5 * dt);
+    player.radius = CFG.cond.radius * Math.cbrt(player.mass / CFG.cond.mass);
+  } else {
+    player.mass += (CFG.mist.mass - player.mass) * Math.min(1, 10 * dt);
+    player.radius = CFG.mist.radius; player.massMode = 'mist';
+  }
+  b.mass = player.mass; b.invMass = 1 / player.mass; b.r = player.radius; b.bound = player.radius;
+
+  // Coesão
+  const c = CFG.coh;
+  let dc;
+  if (player.mode === 'mist') dc = -c.mistDrain - (player.altitude > CFG.mistCeiling ? c.capDrain : 0);
+  else if (player.massMode !== 'base') dc = -c.massDrain;
+  else dc = c.regen;
+  player.cohesion = clamp(player.cohesion + dc * dt, 0, 100);
+}
+
+function updateAltitude() {
+  const b = player.body;
+  const h = raycast(b.pos, _tmp.set(0, -1, 0), 200, { dynamic: true });
+  player.altitude = h ? h.t - player.radius : 99;
+  player.groundY = h ? h.point.y : -50;
+}
+
+function respawn() {
+  const b = player.body, cp = CHECKPOINTS[cpIndex].pos;
+  b.pos.copy(cp); b.prev.copy(cp); b.vel.set(0, 0, 0);
+  player.cohesion = 100; player.steel.locked = false; player.steel.target = null;
+  releaseArm(0); releaseArm(1);
+  if (player.mode === 'mist') { player.mode = 'cond'; setMode('cond'); }
+  for (const o of bodies) if (!o.isPlayer && o.pos.y < -10) { o.pos.copy(o.home); o.prev.copy(o.home); o.vel.set(0, 0, 0); }
+}
+
+/* =====================================================================
+   7. MIRA ALOMÂNTICA + LINHAS AZUIS
+   ===================================================================== */
+const camFwd = new V3();
+// Ponto do metal onde a força atua (o mesmo usado pela linha azul do alvo)
+function metalPoint(m, from, out) {
+  if (m.body) return out.copy(m.body.pos);
+  if (m.long) return out.copy(player.steel.target === m ? player.steel.aim : m.aim);
+  return closestOnBox(from, m.box.center, m.box.half, out);
+}
+function updateTargeting() {
+  const st = player.steel, pp = player.body.pos;
+  camera.getWorldDirection(camFwd);
+  const cp = camera.position;
+  let best = null, bestScore = Infinity;
+  for (const m of metals) {
+    m.score = Infinity;
+    if (m.body) m.aim.copy(m.body.pos);
+    else { // ponto da âncora mais próximo do raio da retícula (vigas longas!)
+      const t = Math.max(0, _tmp.subVectors(m.box.center, cp).dot(camFwd));
+      _tmp.copy(cp).addScaledVector(camFwd, t);
+      closestOnBox(_tmp, m.box.center, m.box.half, m.aim);
+    }
+    m.dist = m.aim.distanceTo(pp);
+    if (m.dist > CFG.steelRange) continue;
+    _tmp.subVectors(m.aim, cp);
+    const L = _tmp.length();
+    if (_tmp.dot(camFwd) <= 0) continue;
+    const ang = _tmp.angleTo(camFwd);
+    const size = m.body ? m.body.bound : 0.5;
+    const score = ang - Math.atan(size / L) * 0.8;
+    m.score = score;
+    if (score < CFG.aimCone && score < bestScore) { bestScore = score; best = m; }
+  }
+  st.candidate = best;
+  if (st.locked) {
+    if (!st.target || st.target.dist > CFG.steelRange * 1.2) { st.locked = false; toast('Alvo perdido'); }
+    else if (st.target.body) st.aim.copy(st.target.body.pos);
+  }
+  if (!st.locked) { st.target = best; if (best) st.aim.copy(best.aim); }
+}
+function toggleLock() {
+  const st = player.steel;
+  if (st.locked) { st.locked = false; toast('Mira destravada'); }
+  else if (st.candidate) { st.locked = true; st.target = st.candidate; st.aim.copy(st.candidate.aim); toast('Alvo travado: ' + st.target.name); }
+}
+
+// Linhas azuis translúcidas (LineSegments com cores aditivas)
+const MAXL = 64;
+const linePos = new Float32Array(MAXL * 6), lineCol = new Float32Array(MAXL * 8); // RGBA por vértice
+const lineGeo = new THREE.BufferGeometry();
+lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 4));
+const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({
+  vertexColors: true, transparent: true, depthWrite: false,
+}));
+lines.frustumCulled = false; scene.add(lines);
+// Linha do alvo: um feixe cilíndrico mais grosso + partículas de fluxo
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), new THREE.MeshBasicMaterial({
+  color: 0x2f86ff, transparent: true, opacity: 0.5, depthWrite: false,
+}));
+beam.visible = false; scene.add(beam);
+function dotTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const FLOWN = 36, flowU = new Float32Array(FLOWN).map(() => Math.random());
+const flowPos = new Float32Array(FLOWN * 3);
+const flowGeo = new THREE.BufferGeometry(); flowGeo.setAttribute('position', new THREE.BufferAttribute(flowPos, 3));
+const flow = new THREE.Points(flowGeo, new THREE.PointsMaterial({
+  size: 0.2, map: dotTexture(), color: 0x3d93ff, transparent: true, depthWrite: false,
+}));
+flow.frustumCulled = false; scene.add(flow);
+// Brilho azul no ponto do metal-alvo (sprite + luz pontual), proporcional à força
+const steelGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0x3d8bff, transparent: true, depthWrite: false, opacity: 0 }));
+steelGlow.visible = false; scene.add(steelGlow);
+const steelLight = new THREE.PointLight(0x4d9bff, 0, 12, 2); scene.add(steelLight);
+const BEAM_BASE = new THREE.Color(0x2f86ff), BEAM_HOT = new THREE.Color(0xb8dcff);
+
+function updateLines(dt, core) {
+  const st = player.steel;
+  let n = 0;
+  const t = performance.now() / 1000;
+  for (const m of metals) {
+    const isT = m === st.target;
+    let glow = 0;
+    if (m.dist <= CFG.steelRange && n < MAXL) {
+      const p = isT ? metalPoint(m, core, _tmp) : (m.body ? m.body.pos : closestOnBox(core, m.box.center, m.box.half, _tmp));
+      const k = Math.pow(1 - m.dist / CFG.steelRange, 1.2);
+      const I = isT ? 0.95 : 0.12 + 0.5 * k; // opacidade cai com a distância
+      linePos.set([core.x, core.y, core.z, p.x, p.y, p.z], n * 6);
+      lineCol.set([0.16, 0.46, 1.0, I, 0.3, 0.62, 1.0, I * 0.8], n * 8);
+      n++;
+      glow = isT ? 0.55 + 0.35 * Math.sin(t * 8) * (st.power > 0 ? 1 : 0.3) + st.power * 0.8 : 0.05 + 0.1 * k;
+    }
+    m.mat.emissiveIntensity += (glow - m.mat.emissiveIntensity) * Math.min(1, 10 * dt);
+  }
+  lineGeo.setDrawRange(0, n * 2);
+  lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true;
+
+  // Feixe e fluxo do alvo
+  const tgt = st.target;
+  beam.visible = flow.visible = !!tgt;
+  if (tgt) {
+    const p = metalPoint(tgt, core, _pt);
+    _d.subVectors(p, core); const L = _d.length(); _d.multiplyScalar(1 / Math.max(L, 1e-4));
+    beam.position.copy(core).addScaledVector(_d, L / 2);
+    beam.quaternion.setFromUnitVectors(UP, _d);
+    const w = 0.02 + 0.04 * st.power;
+    beam.scale.set(w, L, w);
+    beam.material.opacity = 0.35 + 0.5 * st.power;
+    const speed = (0.25 + 2.2 * st.power) * (st.power > 0 ? st.dir : 1);
+    for (let i = 0; i < FLOWN; i++) {
+      flowU[i] = ((flowU[i] + speed * dt * (0.6 + (i % 5) * 0.1)) % 1 + 1) % 1;
+      const j = 0.05 + 0.1 * st.power;
+      flowPos[i * 3] = core.x + _d.x * L * flowU[i] + Math.sin(i * 12.9 + t * 7) * j;
+      flowPos[i * 3 + 1] = core.y + _d.y * L * flowU[i] + Math.cos(i * 7.3 + t * 6) * j;
+      flowPos[i * 3 + 2] = core.z + _d.z * L * flowU[i] + Math.sin(i * 3.1 + t * 5) * j;
+    }
+    flowGeo.attributes.position.needsUpdate = true;
+    flow.material.opacity = 0.35 + 0.65 * st.power;
+    // brilho emissivo azulado que cresce com a força aplicada
+    steelGlow.visible = true; steelGlow.position.copy(p);
+    const gs = 0.5 + 2.2 * st.power; steelGlow.scale.set(gs, gs, 1);
+    steelGlow.material.opacity = 0.25 + 0.65 * st.power;
+    steelLight.position.copy(p); steelLight.intensity = 80 * st.power;
+    beam.material.color.copy(BEAM_BASE).lerp(BEAM_HOT, st.power * 0.7);
+  } else { steelGlow.visible = false; steelLight.intensity = 0; }
+}
+
+/* =====================================================================
+   8. CORPO DE BRUMA — metaballs (verlet) + fumaça + tentáculos
+   ===================================================================== */
+const bodyMat = new THREE.MeshStandardMaterial({
+  color: 0x2a2e37, metalness: 0.85, roughness: 0.26, emissive: 0x2f6fe0, emissiveIntensity: 0, transparent: true,
+});
+const mc = new MarchingCubes(32, bodyMat, false, false, 60000);
+mc.isolation = 80; mc.castShadow = true; mc.frustumCulled = false;
+scene.add(mc);
+const SUB = 12; // "subtract" das metaballs
+const ballStrength = (rWorld, S) => (rWorld / (2 * S)) ** 2 * (mc.isolation + SUB);
+
+// Orbes ligados ao núcleo por molas (integração de Verlet)
+const NODES = 22;
+const nodes = [];
+for (let i = 0; i < NODES; i++) {
+  const off = new V3().randomDirection();
+  nodes.push({ p: SPAWN.clone(), q: SPAWN.clone(), off, axis: new V3().randomDirection(), spd: 0.6 + Math.random() * 1.4, ph: Math.random() * 6.28 });
+}
+let mistT = 0; // 0 = condensado, 1 = disperso (blend visual)
+const _q = new THREE.Quaternion();
+
+// Fumaça (pontos macios com shader próprio)
+const SMOKE = 240;
+const smokeP = new Float32Array(SMOKE * 3), smokeC = new Float32Array(SMOKE * 3), smokeS = new Float32Array(SMOKE);
+const smokeV = [], smokeOff = [];
+for (let i = 0; i < SMOKE; i++) {
+  const o = new V3().randomDirection().multiplyScalar(Math.cbrt(Math.random()));
+  smokeOff.push(o); smokeV.push(new V3());
+  smokeP.set([SPAWN.x + o.x, SPAWN.y + o.y, SPAWN.z + o.z], i * 3);
+  const dark = Math.random() < 0.55, c = dark ? 0.2 + Math.random() * 0.1 : 0.62 + Math.random() * 0.2;
+  smokeC.set([c, c * 1.02, c * 1.08], i * 3);
+  smokeS[i] = 0.6 + Math.random() * 0.8;
+}
+const smokeGeo = new THREE.BufferGeometry();
+smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokeP, 3));
+smokeGeo.setAttribute('aColor', new THREE.BufferAttribute(smokeC, 3));
+smokeGeo.setAttribute('aSize', new THREE.BufferAttribute(smokeS, 1));
+const smokeMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uScale: { value: 1 }, uSize: { value: 1 }, uAlpha: { value: 0.2 } },
+  vertexShader: `attribute vec3 aColor; attribute float aSize; uniform float uScale; uniform float uSize; varying vec3 vC;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*mv;
+      gl_PointSize = aSize*uSize*uScale / max(0.1, -mv.z); vC = aColor; }`,
+  fragmentShader: `uniform float uAlpha; varying vec3 vC;
+    void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vC, a*a*uAlpha); }`,
+});
+const smoke = new THREE.Points(smokeGeo, smokeMat);
+smoke.frustumCulled = false; scene.add(smoke);
+function smokePuff() {
+  for (const v of smokeV) v.add(_tmp.randomDirection().multiplyScalar(4 + Math.random() * 4)).add(_d.set(0, -3, 0));
+}
+
+// Tentáculos: cadeias de esferas instanciadas em curvas de Bézier
+const TMAX = 8, TSEG = 12;
+const tentMat = new THREE.MeshStandardMaterial({ color: 0x262a33, metalness: 0.75, roughness: 0.35, transparent: true });
+const tentMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), tentMat, TMAX * TSEG);
+tentMesh.castShadow = true; tentMesh.frustumCulled = false; scene.add(tentMesh);
+const tents = Array.from({ length: TMAX }, () => ({ on: false, anchor: new V3(), local: new V3(), body: null, ext: 0, retract: false, ph: Math.random() * 6.28, age: 0, life: 2 }));
+let tentProbeT = 0;
+const _m4 = new THREE.Matrix4(), _s = new V3(), _base = new V3(), _ctrl = new V3(), _pt = new V3(), _perp = new V3();
+
+function updateTentacles(dt, core) {
+  const R = player.radius, cond = player.mode === 'cond';
+  const reach = cond ? 1.4 + R * 1.8 : 1.6;
+  // manutenção: tentáculos longe demais se recolhem
+  for (const t of tents) {
+    if (!t.on) continue;
+    if (t.body) t.anchor.copy(t.body.pos).add(t.local);
+    t.age += dt;
+    if (t.anchor.distanceTo(core) > reach * 1.35 || t.age > t.life) t.retract = true;
+    t.ext = clamp(t.ext + (t.retract ? -7 : 4.5) * dt, 0, 1);
+    if (t.retract && t.ext <= 0) { t.on = false; t.body = null; }
+  }
+  // sondagem: raios procedurais procuram superfícies próximas
+  tentProbeT -= dt;
+  if (tentProbeT <= 0) {
+    tentProbeT = 0.05;
+    for (let k = 0; k < 5; k++) {
+      const dir = _d.randomDirection();
+      if (k === 0 && player.wish.lengthSq() > 0) dir.copy(player.wish).add(_tmp.randomDirection().multiplyScalar(0.5)).normalize();
+      if (k === 1) dir.y = -Math.abs(dir.y) - 0.5, dir.normalize();
+      const h = raycast(core, dir, reach, { dynamic: true });
+      if (!h || h.t < R * 0.5) continue;
+      if (tents.some(t => t.on && !t.retract && t.anchor.distanceToSquared(h.point) < 0.5)) continue;
+      const slot = tents.find(t => !t.on);
+      if (!slot) break;
+      Object.assign(slot, { on: true, ext: 0, retract: false, age: 0, life: 0.8 + Math.random() * 2.2, body: h.body });
+      slot.anchor.copy(h.point);
+      if (h.body) slot.local.subVectors(h.point, h.body.pos);
+    }
+  }
+  // contagem para a física (escalada / arrasto)
+  player.tentCount = 0; player.tentDir.set(0, 0, 0);
+  for (const t of tents) if (t.on && !t.retract && t.ext > 0.85) {
+    player.tentCount++; player.tentDir.add(_tmp.subVectors(t.anchor, core).normalize());
+  }
+  if (player.tentCount) player.tentDir.normalize();
+  // render
+  const now = performance.now() / 1000;
+  const thick = cond ? R / 0.6 : 0.45;
+  let i = 0;
+  for (const t of tents) {
+    _d.subVectors(t.anchor, core); const L = _d.length(); _d.multiplyScalar(1 / Math.max(L, 1e-4));
+    _perp.crossVectors(_d, UP); if (_perp.lengthSq() < 1e-4) _perp.set(1, 0, 0); _perp.normalize();
+    _base.copy(core).addScaledVector(_d, R * 0.55);
+    _ctrl.lerpVectors(_base, t.anchor, 0.5)
+      .addScaledVector(_perp, Math.sin(now * 3 + t.ph) * 0.18 * L)
+      .addScaledVector(UP, Math.cos(now * 2.3 + t.ph) * 0.12 * L - 0.08 * L);
+    for (let j = 0; j < TSEG; j++, i++) {
+      if (!t.on || t.ext <= 0) { tentMesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); continue; }
+      const u = ((j + 1) / TSEG) * t.ext, a = 1 - u;
+      _pt.set(0, 0, 0).addScaledVector(_base, a * a).addScaledVector(_ctrl, 2 * a * u).addScaledVector(t.anchor, u * u);
+      const sc = lerp(0.15, 0.045, j / (TSEG - 1)) * thick;
+      _m4.makeScale(sc, sc, sc).setPosition(_pt);
+      tentMesh.setMatrixAt(i, _m4);
+    }
+  }
+  tentMesh.instanceMatrix.needsUpdate = true;
+  tentMat.opacity = lerp(1, 0.4, mistT);
+}
+
+function updateMistBody(dt, core, vel) {
+  mistT += ((player.mode === 'mist' ? 1 : 0) - mistT) * Math.min(1, 6 * dt);
+  const R = player.mode === 'cond' ? player.radius : CFG.cond.radius;
+  const now = performance.now() / 1000;
+  const spread = lerp(R * 0.95, 1.45, mistT);
+  const k = lerp(170, 22, mistT), damp = lerp(0.84, 0.93, mistT);
+  const maxL = lerp(R * 1.8, 2.0, mistT);
+  const h2 = dt * dt;
+  // Verlet: orbes perseguem posições-alvo em órbita lenta ao redor do núcleo
+  for (const nd of nodes) {
+    _q.setFromAxisAngle(nd.axis, now * nd.spd * lerp(0.6, 0.35, mistT));
+    _tmp.copy(nd.off).applyQuaternion(_q).multiplyScalar(spread * (0.85 + 0.2 * Math.sin(now * 1.7 + nd.ph)));
+    _tmp.add(core).addScaledVector(vel, -0.035);
+    const vx = (nd.p.x - nd.q.x) * damp, vy = (nd.p.y - nd.q.y) * damp, vz = (nd.p.z - nd.q.z) * damp;
+    nd.q.copy(nd.p);
+    nd.p.x += vx + (_tmp.x - nd.p.x) * k * h2 + Math.sin(now * 2.1 + nd.ph) * mistT * 4 * h2;
+    nd.p.y += vy + (_tmp.y - nd.p.y) * k * h2 + Math.cos(now * 1.6 + nd.ph * 2) * mistT * 4 * h2;
+    nd.p.z += vz + (_tmp.z - nd.p.z) * k * h2;
+    _d.subVectors(nd.p, core); const L = _d.length();
+    if (L > maxL) nd.p.copy(core).addScaledVector(_d, maxL / L);
+  }
+  // Metaballs
+  const S = lerp(R * 2.4 + 0.3, 2.4, mistT);
+  mc.position.copy(core); mc.scale.setScalar(S);
+  mc.reset();
+  const toN = (p, a) => clamp((p[a] - core[a]) / (2 * S) + 0.5, 0.04, 0.96);
+  mc.addBall(0.5, 0.5, 0.5, ballStrength(lerp(R * 0.92, 0.2, mistT), S), SUB);
+  const rn = lerp(R * 0.42, 0.13, mistT);
+  for (const nd of nodes) mc.addBall(toN(nd.p, 'x'), toN(nd.p, 'y'), toN(nd.p, 'z'), ballStrength(rn, S), SUB);
+  // raízes dos tentáculos se fundem ao corpo
+  for (const t of tents) if (t.on && t.ext > 0.2) {
+    _pt.lerpVectors(core, t.anchor, Math.min(0.45, (R * 1.4) / Math.max(0.01, t.anchor.distanceTo(core))));
+    mc.addBall(toN(_pt, 'x'), toN(_pt, 'y'), toN(_pt, 'z'), ballStrength(lerp(R * 0.3, 0.1, mistT), S), SUB);
+  }
+  mc.update();
+  bodyMat.opacity = lerp(1, 0.32, mistT);
+  bodyMat.emissiveIntensity = player.steel.power * 0.06;
+
+  // Fumaça: segue o núcleo com atraso (rastro) + turbulência
+  const rad = lerp(R * 1.1, 2.1, mistT), ks = lerp(22, 5, mistT);
+  const ex = player.mode === 'mist' ? Math.max(0, player.altitude - CFG.mistCeiling) : 0;
+  for (let i = 0; i < SMOKE; i++) {
+    const o = smokeOff[i], v = smokeV[i], j = i * 3;
+    const tx = core.x + o.x * rad + Math.sin(now * 0.9 + i) * 0.25 * (mistT + ex);
+    const ty = core.y + o.y * rad * lerp(0.9, 0.7, mistT) + Math.cos(now * 1.1 + i * 1.3) * 0.2;
+    const tz = core.z + o.z * rad + Math.sin(now * 0.7 + i * 2.1) * 0.25 * (mistT + ex);
+    v.x += (tx - smokeP[j]) * ks * dt; v.y += (ty - smokeP[j + 1]) * ks * dt; v.z += (tz - smokeP[j + 2]) * ks * dt;
+    v.multiplyScalar(Math.exp(-lerp(7, 2.5, mistT) * dt));
+    smokeP[j] += v.x * dt; smokeP[j + 1] += v.y * dt; smokeP[j + 2] += v.z * dt;
+  }
+  smokeGeo.attributes.position.needsUpdate = true;
+  smokeMat.uniforms.uAlpha.value = lerp(0.14, 0.42, mistT);
+  smokeMat.uniforms.uSize.value = lerp(0.55, 1.5, mistT) * (R / 0.6 * (1 - mistT) + mistT);
+}
+
+// Anel indicando o teto de 6 m quando disperso
+const capRing = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.75, 48), new THREE.MeshBasicMaterial({
+  color: 0x9fc4ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
+}));
+capRing.rotation.x = -Math.PI / 2; scene.add(capRing);
+
+/* =====================================================================
+   8b. BRAÇOS DE BRUMA (Etapa 2) — restrição mola-amortecedor com ação e reação
+   Cada braço é uma "corda rígida": só puxa (tração), com rigidez escolhida
+   pela massa efetiva do par (frequência natural CFG.armFreq, amortecimento
+   crítico) e força máxima limitada: massa demais pendurada faz o braço ceder.
+   ===================================================================== */
+const arms = [0, 1].map((i) => ({
+  i, state: 'idle', ext: 0, kind: null, body: null, hinge: null, local: new V3(), point: new V3(),
+  len: 2, tension: 0, hit: false, held: false, dist0: 1,
+}));
+let grabMode = false, armLen = 2.2, willGrab = false;
+const _ap = new V3(), _av = new V3(), _ab = new V3(), _at = new V3(), _ac = new V3(), _side = new V3();
+
+function armWorldPoint(a, out) {
+  if (a.kind === 'body') return out.copy(a.body.pos).add(a.local);
+  if (a.kind === 'hinge') return out.copy(a.local).applyQuaternion(a.hinge.q).add(a.hinge.pivot);
+  return out.copy(a.point);
+}
+// Raio da retícula a partir da profundidade do jogador (ignora o que está entre a câmera e ele)
+const _ro = new V3();
+function reticleHit() {
+  camera.getWorldDirection(camFwd);
+  const t0 = Math.max(0, _tmp2.subVectors(player.body.pos, camera.position).dot(camFwd) - player.radius);
+  _ro.copy(camera.position).addScaledVector(camFwd, t0);
+  return raycast(_ro, camFwd, 80, { dynamic: true });
+}
+// Assistência de mira: objetos agarráveis pequenos (alavanca, caixas de madeira)
+// "puxam" a mira se o raio da retícula passar a menos de 45 cm deles.
+const _assist = { point: new V3(), body: null, box: null, t: 0 }, _aq = new V3();
+function assistHit(hitT) {
+  const cp = _ro; // mesma origem do último reticleHit()
+  let best = 0.45, found = false;
+  const test = (c, half, body, box) => {
+    const t = _tmp2.subVectors(c, cp).dot(camFwd);
+    if (t <= 0 || t > hitT + 0.6) return;
+    _aq.copy(cp).addScaledVector(camFwd, t);
+    closestOnBox(_aq, c, half, _av);
+    const d = _av.distanceTo(_aq);
+    if (d < best && _av.distanceTo(player.body.pos) <= CFG.armReach) {
+      best = d; found = true; _assist.point.copy(_av); _assist.body = body; _assist.box = box; _assist.t = t;
+    }
+  };
+  for (const b of bodies) if (!b.isPlayer && !b.metal && b.half) test(b.pos, b.half, b, null);
+  for (const H of hinges) for (const s of H.segs) test(s.center, s.half, null, s);
+  return found ? _assist : null;
+}
+// O clique vai para o aço ou para um braço? (retícula azul vs laranja)
+function clickWillGrab() {
+  if (grabMode) return true;
+  const st = player.steel, tg = st.locked ? st.target : st.candidate;
+  if (!tg) return true;
+  if (st.locked) return false;
+  const h = reticleHit();
+  const hitT = h ? h.t : 80;
+  const hitMetal = h && ((h.body && h.body.metal) || (h.box && h.box.metal));
+  if (!hitMetal && assistHit(hitT)) return true;
+  if (!h || hitMetal) return false;
+  if (h.point.distanceTo(player.body.pos) > CFG.armReach) return false;
+  // objetos agarráveis (caixas de madeira, alavanca, ponte) na frente do metal roubam o clique;
+  // cenário fixo só recebe o braço se o metal não estiver no centro da mira (linhas de aço atravessam paredes)
+  if (h.body || h.box.hinge) return hitT < _ro.distanceTo(tg.aim) - 0.5 || tg.score > 0.05;
+  return tg.score > 0.05;
+}
+function shootArm(i) {
+  const a = arms[i], core = player.body.pos;
+  let h = reticleHit();
+  if (h && h.point.distanceTo(core) > CFG.armReach) h = null;
+  // prefere o objeto da assistência quando o raio só acertou cenário fixo
+  const as = assistHit(h ? h.t : 80);
+  if (as && (!h || (!h.body && !h.box.hinge && !h.box.metal))) h = as;
+  a.state = 'shoot'; a.ext = 0; a.tension = 0; a.held = true; a.body = a.hinge = null;
+  if (h) {
+    a.hit = true; a.point.copy(h.point);
+    if (h.body) { a.kind = 'body'; a.body = h.body; a.local.subVectors(h.point, h.body.pos); }
+    else if (h.box.hinge) {
+      a.kind = 'hinge'; a.hinge = h.box.hinge;
+      a.local.subVectors(h.point, a.hinge.pivot).applyQuaternion(_hq.copy(a.hinge.q).invert());
+    } else a.kind = 'static';
+  } else { // errou: o braço chicoteia até o alcance máximo e volta
+    a.hit = false; a.kind = null;
+    const far = reticleHit();
+    if (far) _ap.copy(far.point); else _ap.copy(camera.position).addScaledVector(camFwd, 40);
+    _ap.sub(core).normalize();
+    a.point.copy(core).addScaledVector(_ap, CFG.armReach);
+  }
+  a.dist0 = Math.max(1, a.point.distanceTo(core));
+}
+function releaseArm(i) {
+  const a = arms[i];
+  a.held = false;
+  if (a.state === 'hold') { armWorldPoint(a, a.point); a.kind = null; a.state = 'retract'; }
+}
+function updateArms(dt) {
+  for (const a of arms) {
+    if (a.state === 'shoot') {
+      a.ext += (CFG.armShoot * dt) / a.dist0;
+      if (!a.held) a.state = 'retract';
+      else if (a.ext >= 1) {
+        a.ext = 1;
+        if (a.hit) { a.state = 'hold'; a.len = Math.max(CFG.armLenMin, armWorldPoint(a, _ap).distanceTo(player.body.pos)); }
+        else a.state = 'retract';
+      }
+    } else if (a.state === 'retract') {
+      a.ext -= 6 * dt;
+      if (a.ext <= 0) { a.ext = 0; a.state = 'idle'; a.kind = null; a.tension = 0; }
+    }
+  }
+}
+// Física (chamada em cada subpasso, dentro de playerPreStep)
+function armPhysics(b, dt) {
+  const maxF = player.mode === 'mist' ? CFG.armMaxForceMist : CFG.armMaxForce;
+  const w = 2 * Math.PI * CFG.armFreq;
+  for (const a of arms) {
+    if (a.state !== 'hold') { if (a.state !== 'retract') a.tension = 0; continue; }
+    const P = armWorldPoint(a, _ap);
+    _d.subVectors(P, b.pos);
+    const dist = _d.length();
+    if (dist < 1e-4) continue;
+    _d.multiplyScalar(1 / dist);
+    a.len += clamp(armLen - a.len, -CFG.armReel * dt, CFG.armReel * dt); // enrola / desenrola
+    let inv = 0; _av.set(0, 0, 0);
+    if (a.kind === 'body') { _av.copy(a.body.vel); inv = a.body.invMass; }
+    else if (a.kind === 'hinge') { hingeVelAt(a.hinge, P, _av); inv = hingeInvMass(a.hinge, P, _d); }
+    const stretch = dist - a.len;
+    if (stretch <= 0) { a.tension = 0; continue; } // corda frouxa
+    const mEff = 1 / (b.invMass + inv);
+    const sep = _av.dot(_d) - b.vel.dot(_d);        // > 0: as pontas se afastam
+    const F = clamp(mEff * w * w * stretch + 2 * mEff * w * sep, 0, maxF);
+    a.tension = F;
+    b.force.addScaledVector(_d, F);                                  // puxa o jogador...
+    if (a.kind === 'body') a.body.force.addScaledVector(_d, -F);     // ...e o objeto, igual e oposto
+    else if (a.kind === 'hinge') hingeImpulse(a.hinge, P, _J.copy(_d).multiplyScalar(-F * dt));
+    if (stretch > 2.5) { // tensão além do limite: o braço se desfaz
+      armWorldPoint(a, a.point); a.kind = null; a.state = 'retract'; a.held = false;
+      toast('O braço cedeu: massa demais');
+    }
+  }
+}
+
+// Render: cadeia de esferas sobre uma Bézier quadrática; afina e estica sob tensão
+const ASEG = 26;
+const armMat = new THREE.MeshStandardMaterial({ color: 0x1f232b, metalness: 0.8, roughness: 0.3, emissive: 0x6f9cff, emissiveIntensity: 0, transparent: true });
+const armMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), armMat, 2 * ASEG);
+armMesh.castShadow = true; armMesh.frustumCulled = false; scene.add(armMesh);
+function renderArms(core) {
+  const R = player.radius, mist = player.mode === 'mist', now = performance.now() / 1000;
+  const maxF = mist ? CFG.armMaxForceMist : CFG.armMaxForce;
+  _side.set(Math.cos(camState.yaw), 0, -Math.sin(camState.yaw));
+  let k = 0, maxT = 0;
+  for (const a of arms) {
+    if (a.state === 'idle') { for (let j = 0; j < ASEG; j++) armMesh.setMatrixAt(k++, _m4.makeScale(0, 0, 0)); continue; }
+    const P = a.state === 'hold' ? armWorldPoint(a, _ap) : _ap.copy(a.point);
+    _ab.copy(core).addScaledVector(_side, (a.i ? 1 : -1) * R * 0.45); _ab.y += R * 0.15;
+    _at.lerpVectors(_ab, P, a.ext);
+    const L = _ab.distanceTo(_at), tens = clamp(a.tension / maxF, 0, 1);
+    maxT = Math.max(maxT, tens);
+    // ponto de controle: cai (frouxo) e ondula; sob tensão vira linha reta
+    _ac.lerpVectors(_ab, _at, 0.5);
+    _ac.y -= (1 - tens) * 0.22 * L;
+    _ac.addScaledVector(_side, Math.sin(now * 5 + a.i * 2) * 0.08 * L * (1 - tens));
+    const thick = (mist ? 0.55 : R / 0.6) * lerp(1, 0.45, tens);
+    for (let j = 0; j < ASEG; j++) {
+      const u = (j + 1) / ASEG, wv = 1 - u;
+      _pt.set(0, 0, 0).addScaledVector(_ab, wv * wv).addScaledVector(_ac, 2 * wv * u).addScaledVector(_at, u * u);
+      let sc = lerp(0.17, 0.07, u) * thick;
+      if (j >= ASEG - 2) sc *= 1.7; // "garra" na ponta
+      armMesh.setMatrixAt(k++, _m4.makeScale(sc, sc, sc).setPosition(_pt));
+    }
+  }
+  armMesh.instanceMatrix.needsUpdate = true;
+  armMat.emissiveIntensity = maxT * 0.35;
+  armMat.opacity = lerp(1, 0.6, mistT);
+}
+
+// Rastro de bruma em alta velocidade (partículas que esmaecem e se expandem)
+const TRAIL = 280;
+const trP = new Float32Array(TRAIL * 3), trA = new Float32Array(TRAIL), trS = new Float32Array(TRAIL);
+const trL = new Float32Array(TRAIL), trM = new Float32Array(TRAIL).fill(1);
+const trV = Array.from({ length: TRAIL }, () => new V3());
+let trHead = 0, trAcc = 0;
+const trGeo = new THREE.BufferGeometry();
+trGeo.setAttribute('position', new THREE.BufferAttribute(trP, 3));
+trGeo.setAttribute('aAlpha', new THREE.BufferAttribute(trA, 1));
+trGeo.setAttribute('aSize', new THREE.BufferAttribute(trS, 1));
+const trMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uScale: smokeMat.uniforms.uScale, uColor: { value: new THREE.Color(0x4a5160) } },
+  vertexShader: `attribute float aAlpha; attribute float aSize; uniform float uScale; varying float vA;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*mv;
+      gl_PointSize = aSize*uScale/max(0.1,-mv.z); vA = aAlpha; }`,
+  fragmentShader: `uniform vec3 uColor; varying float vA;
+    void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5,0.0,d); gl_FragColor = vec4(uColor, a*a*vA); }`,
+});
+const trail = new THREE.Points(trGeo, trMat);
+trail.frustumCulled = false; scene.add(trail);
+function updateTrail(dt, core, vel) {
+  const sp = playing ? vel.length() : 0;
+  trAcc += Math.max(0, sp - 8) * 12 * dt; // emissão proporcional ao excesso de velocidade
+  while (trAcc >= 1) {
+    trAcc -= 1;
+    const i = trHead; trHead = (trHead + 1) % TRAIL;
+    _tmp.randomDirection().multiplyScalar(0.1 + Math.random() * player.radius);
+    trP[i * 3] = core.x + _tmp.x; trP[i * 3 + 1] = core.y + _tmp.y; trP[i * 3 + 2] = core.z + _tmp.z;
+    trV[i].copy(vel).multiplyScalar(-0.05).addScaledVector(_tmp, 1.2);
+    trL[i] = trM[i] = 0.6 + Math.random() * 0.9;
+  }
+  for (let i = 0; i < TRAIL; i++) {
+    if (trL[i] <= 0) { trA[i] = 0; continue; }
+    trL[i] -= dt;
+    const f = Math.max(0, trL[i] / trM[i]), v = trV[i];
+    v.multiplyScalar(Math.exp(-2.5 * dt)); v.y += 0.4 * dt;
+    trP[i * 3] += v.x * dt; trP[i * 3 + 1] += v.y * dt; trP[i * 3 + 2] += v.z * dt;
+    trA[i] = f * f * lerp(0.5, 0.3, mistT);
+    trS[i] = lerp(1.8, 0.4, f) * (0.6 + 0.6 * mistT + player.radius * 0.5);
+  }
+  trGeo.attributes.position.needsUpdate = true;
+  trGeo.attributes.aAlpha.needsUpdate = true;
+  trGeo.attributes.aSize.needsUpdate = true;
+}
+
+/* =====================================================================
+   9. CÂMERA EM 3ª PESSOA
+   ===================================================================== */
+function updateCamera(dt, core) {
+  const b = player.body;
+  _tmp.copy(core); _tmp.y += 1.15;
+  camState.target.lerp(_tmp, 1 - Math.exp(-16 * dt));
+  const cp = Math.cos(camState.pitch);
+  camFwd.set(-Math.sin(camState.yaw) * cp, Math.sin(camState.pitch), -Math.cos(camState.yaw) * cp);
+  const want = lerp(6.2, 7.6, mistT) + (player.radius - CFG.cond.radius) * 3;
+  // colisão da câmera com o cenário
+  _d.copy(camFwd).negate();
+  const h = raycast(camState.target, _d, want + 0.3, { skipGrate: true });
+  const lim = h ? Math.max(0.6, h.t - 0.3) : want;
+  camState.curDist = lim < camState.curDist ? lim : Math.min(lim, camState.curDist + 8 * dt);
+  camera.position.copy(camState.target).addScaledVector(camFwd, -camState.curDist);
+  camera.quaternion.setFromEuler(new THREE.Euler(camState.pitch, camState.yaw, 0, 'YXZ'));
+  // FOV dinâmico: abre com a velocidade, principalmente no ar
+  const sp = b.vel.length(), air = simTime - player.lastGround > 0.15;
+  const fov = 72 + (air ? clamp((sp - 9) / 26, 0, 1) * 24 : clamp((sp - 10) / 30, 0, 1) * 8);
+  camState.fov += (fov - camState.fov) * Math.min(1, 4 * dt);
+  camera.fov = camState.fov; camera.updateProjectionMatrix();
+}
+
+/* =====================================================================
+   10. ENTRADA
+   ===================================================================== */
+let playing = false, locked = false;
+const overlay = document.getElementById('overlay');
+function startPlay() {
+  playing = true; overlay.classList.add('hide');
+  try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => toast('Mova o mouse para girar a câmera')); }
+  catch { toast('Mova o mouse para girar a câmera'); }
+}
+function pause() { playing = false; mouse.left = mouse.right = false; releaseArm(0); releaseArm(1); overlay.classList.remove('hide'); document.getElementById('goBtn').textContent = 'Clique para continuar'; }
+document.addEventListener('pointerlockchange', () => {
+  const was = locked; locked = document.pointerLockElement === renderer.domElement;
+  if (was && !locked) pause();
+});
+addEventListener('mousemove', (e) => {
+  if (!playing) return;
+  camState.yaw -= e.movementX * 0.0022;
+  camState.pitch = clamp(camState.pitch - e.movementY * 0.0022, -1.35, 1.2);
+});
+// Clique contextual: retícula azul (metal) = aço; laranja = braço de bruma
+addEventListener('mousedown', (e) => {
+  if (!playing) return;
+  if (e.button === 0 || e.button === 2) {
+    const i = e.button === 0 ? 0 : 1;
+    if (clickWillGrab()) { mouse.mode[i] = 'arm'; shootArm(i); } else mouse.mode[i] = 'steel';
+    if (i === 0) mouse.left = true; else mouse.right = true;
+  }
+  if (e.button === 1) { e.preventDefault(); toggleLock(); }
+});
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) { mouse.left = false; if (mouse.mode[0] === 'arm') releaseArm(0); }
+  if (e.button === 2) { mouse.right = false; if (mouse.mode[1] === 'arm') releaseArm(1); }
+});
+addEventListener('wheel', (e) => {
+  if (!playing) return;
+  armLen = clamp(armLen + Math.sign(e.deltaY) * 0.4, CFG.armLenMin, CFG.armLenMax);
+}, { passive: true });
+addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('keydown', (e) => {
+  if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
+  if (!keys[e.code]) {
+    if (e.code === 'Space') player.jumpPressed = simTime;
+    if (e.code === 'KeyF') toggleLock();
+    if (e.code === 'KeyR') respawn();
+    if (e.code === 'KeyT') resetPuzzles();
+    if (e.code === 'KeyC') { grabMode = !grabMode; toast(grabMode ? 'Modo braços: cliques sempre agarram' : 'Modo contextual: aço ao mirar metal'); }
+    if (e.code === 'Escape' && playing && !locked) pause();
+  }
+  keys[e.code] = true;
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; releaseArm(0); releaseArm(1); });
+
+/* =====================================================================
+   11. HUD
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const ui = { cohV: $('cohV'), cohB: $('cohB'), cohBar: $('cohBar'), massV: $('massV'), stateV: $('stateV'), spdV: $('spdV'), altV: $('altV'),
+  altBox: $('altBox'), altB: $('altB'), altBar: $('altBar'), ret: $('reticle'), tgt: $('tgt'), tele: $('tele'), toast: $('toast') };
+let toastTimer = 0;
+function toast(msg) { ui.toast.textContent = msg; ui.toast.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => ui.toast.classList.remove('on'), 1600); }
+const STATE_NAME = { base: 'Condensado', heavy: 'Compactado', light: 'Aliviado', mist: 'Disperso' };
+function updateHUD() {
+  const b = player.body, st = player.steel;
+  ui.cohV.textContent = Math.round(player.cohesion);
+  ui.cohB.style.width = player.cohesion + '%';
+  ui.cohBar.classList.toggle('low', player.cohesion < 25);
+  ui.massV.textContent = Math.round(player.mass) + ' kg';
+  ui.stateV.textContent = STATE_NAME[player.massMode];
+  ui.spdV.textContent = b.vel.length().toFixed(1) + ' m/s';
+  ui.altV.textContent = Math.max(0, player.altitude).toFixed(1) + ' m';
+  const mist = player.mode === 'mist';
+  ui.altBox.classList.toggle('on', mist);
+  if (mist) {
+    ui.altB.style.width = clamp(player.altitude / CFG.mistCeiling, 0, 1) * 100 + '%';
+    ui.altBar.classList.toggle('over', player.altitude > CFG.mistCeiling);
+  }
+  const tg = st.target;
+  ui.ret.classList.toggle('has', !!tg);
+  ui.ret.classList.toggle('locked', st.locked);
+  ui.ret.classList.toggle('push', st.power > 0 && st.dir > 0);
+  ui.ret.classList.toggle('pull', st.power > 0 && st.dir < 0);
+  ui.tgt.textContent = tg ? `${tg.name} · ${isFinite(tg.mass) ? tg.mass + ' kg' : '∞ (fixa)'} · ${tg.dist.toFixed(1)} m${st.locked ? ' · travado' : ''}` : '';
+  if (tg && st.F > 0) {
+    const aP = st.F / b.mass, aM = isFinite(tg.mass) ? st.F / tg.mass : 0;
+    ui.tele.innerHTML = `<b>${st.dir > 0 ? 'EMPURRAR' : 'PUXAR'}</b> · F ${Math.round(st.F)} N · você ${aP.toFixed(1)} m/s² · alvo ${isFinite(tg.mass) ? aM.toFixed(1) + ' m/s²' : 'imóvel'}${st.anchored ? '<em>ancorado no chão</em>' : ''}`;
+    ui.tele.classList.add('on');
+  } else ui.tele.classList.remove('on');
+
+  // Etapa 2: braços, modo, objetivos e cronômetro
+  ui.ret.classList.toggle('grab', willGrab && st.power === 0);
+  const maxF = player.mode === 'mist' ? CFG.armMaxForceMist : CFG.armMaxForce;
+  for (const a of arms) {
+    const u = armUI[a.i];
+    const s = a.state === 'hold' ? (a.tension > 1 ? (a.tension / 1000).toFixed(2) + ' kN' : 'agarrado')
+      : a.state === 'shoot' ? 'lançando' : a.state === 'retract' ? 'recolhendo' : 'livre';
+    u.label.textContent = (a.i ? 'Braço dir. · ' : 'Braço esq. · ') + s;
+    u.bar.style.width = clamp(a.tension / maxF, 0, 1) * 100 + '%';
+    u.el.classList.toggle('hold', a.state === 'hold');
+  }
+  ui.armLen.textContent = armLen.toFixed(1) + ' m';
+  ui.mode.textContent = grabMode ? 'Modo braços (C)' : '';
+  const cur = OBJ.find((o) => !o.ok);
+  OBJ.forEach((o, i) => { objItems[i].className = o.ok ? 'done' : o === cur ? 'cur' : ''; });
+  ui.timer.textContent = course.start < 0 ? '--:--' : fmtTime((course.end >= 0 ? course.end : simTime) - course.start);
+}
+const armUI = [0, 1].map((i) => { const el = $('arm' + i); return { el, label: el.querySelector('span'), bar: el.querySelector('i') }; });
+Object.assign(ui, { armLen: $('armLenV'), mode: $('mode'), timer: $('timer') });
+const objList = $('objList');
+objList.innerHTML = OBJ.map(() => '<li><b></b><span></span></li>').join('');
+const objItems = [...objList.children];
+OBJ.forEach((o, i) => { objItems[i].querySelector('b').textContent = o.t; objItems[i].querySelector('span').textContent = o.d; });
+
+/* =====================================================================
+   12. LAÇO PRINCIPAL
+   ===================================================================== */
+const renderCore = new V3();
+let acc = 0, last = performance.now();
+function syncMeshes(alpha, dt) {
+  for (const b of bodies) {
+    if (!b.mesh) continue;
+    b.mesh.position.lerpVectors(b.prev, b.pos, alpha);
+    if (b.shape === 'sphere') { // rolagem visual
+      _tmp.set(b.vel.z, 0, -b.vel.x); const sp = _tmp.length();
+      if (sp > 1e-3) { _q.setFromAxisAngle(_tmp.multiplyScalar(1 / sp), sp * dt / b.r); b.mesh.quaternion.premultiply(_q); }
+    }
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (playing) {
+    updateModeAndMass(dt);
+    updateAltitude();
+    updateTargeting();
+    acc += dt;
+    let n = 0;
+    while (acc >= CFG.dt && n < CFG.maxSubsteps) { physicsStep(CFG.dt); simTime += CFG.dt; acc -= CFG.dt; n++; }
+    if (n === CFG.maxSubsteps) acc = 0;
+    updateArms(dt);
+    updateCourse(dt);
+    willGrab = clickWillGrab();
+    if (player.body.pos.y < -8) respawn(); // caiu num abismo: volta ao checkpoint
+    for (const b of bodies) if (!b.isPlayer && b.pos.y < -10) { b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0); }
+  }
+  const alpha = acc / CFG.dt;
+  const b = player.body;
+  renderCore.lerpVectors(b.prev, b.pos, alpha);
+  syncMeshes(alpha, playing ? dt : 0);
+  updateMistBody(dt, renderCore, b.vel);
+  updateTentacles(dt, renderCore);
+  updateCamera(dt, renderCore);
+  updateLines(dt, renderCore);
+  renderArms(renderCore);
+  updateTrail(dt, renderCore, b.vel);
+  updateCourseVisuals(dt);
+  // anel do teto
+  capRing.position.set(renderCore.x, player.groundY + CFG.mistCeiling + player.radius, renderCore.z);
+  const near = player.mode === 'mist' ? clamp(1 - Math.abs(player.altitude - CFG.mistCeiling) / 3, 0, 1) : 0;
+  capRing.material.opacity += (near * 0.6 - capRing.material.opacity) * Math.min(1, 8 * dt);
+  sun.position.set(renderCore.x + 28, 60, renderCore.z + 22); sun.target.position.copy(renderCore); sun.target.updateMatrixWorld();
+  updateHUD();
+  renderer.render(scene, camera);
+}
+function onResize() {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  smokeMat.uniforms.uScale.value = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(36)));
+}
+addEventListener('resize', onResize); onResize();
+
+// Acesso de depuração pelo console: BRUMA.player, BRUMA.CFG…
+window.BRUMA = { player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
+  get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
+  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; } };
+overlay.addEventListener('click', startPlay);
+document.getElementById('goBtn').textContent = 'Clique para entrar na bruma';
+requestAnimationFrame(frame);
+</script>
+<script>
+// Se o módulo não carregar (CDN bloqueado), avisa em vez de ficar em branco
+setTimeout(() => { const b = document.getElementById('goBtn'); if (b && b.textContent === 'Carregando…') document.getElementById('err').textContent = 'Não foi possível carregar o Three.js do CDN (jsdelivr).'; }, 8000);
+</script>
+</body>
+</html>
