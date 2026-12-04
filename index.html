@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bruma — Torre de Testes</title>
+<title>Bruma — Combate e Evolução</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;500;700&display=swap" rel="stylesheet">
 <style>
@@ -86,7 +86,27 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
 .obj li.done span{display:none}
 .obj li.done::before{background:#8ff0c2;border-color:#8ff0c2}
 #mode{position:absolute;left:50%;top:calc(50% - 50px);transform:translateX(-50%);font-size:12px;color:#ffcf8a;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap}
-@media(max-width:700px){.keys{display:none}.ctl{grid-template-columns:1fr}.card h1{font-size:38px}.obj{width:220px;font-size:12px}}
+/* Etapa 3: evolução, dano */
+.arm.lock{opacity:.35}
+.evo{position:absolute;left:16px;top:44px;width:260px;font-size:13px}
+.evo .row b{font-weight:700;font-size:13px}
+.evo .row span{white-space:nowrap;margin-left:8px}
+.evo .bar{margin:6px 0 4px}
+.evo .bar i{width:0;background:linear-gradient(90deg,#3d6fd0,#9cc4ff)}
+.evonext{color:var(--dim);font-size:12px}
+.evo ul{margin:8px 0 6px;padding:0;list-style:none;display:grid;gap:3px;font-size:12px}
+.evo li{color:var(--dim);padding-left:14px;position:relative}
+.evo li::before{content:'';position:absolute;left:0;top:6px;width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.evo li.on{color:var(--ink)}
+.evo li.on::before{background:var(--steel)}
+.evo .shard b{font-weight:500;font-variant-numeric:tabular-nums}
+.evo.flash{box-shadow:0 0 0 2px var(--steel),0 6px 24px rgba(0,0,0,.18)}
+#hurt{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(150,20,30,.55));opacity:0}
+#lvBanner{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity .4s;background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;padding:16px 26px;box-shadow:0 0 0 1px rgba(77,163,255,.5),0 8px 30px rgba(0,0,0,.25)}
+#lvBanner.on{opacity:1}
+#lvBanner b{display:block;font-size:34px;font-weight:700;color:#fff}
+#lvBanner span{display:block;font-size:14px;color:#cfe3ff;max-width:560px;margin-top:6px}
+@media(max-width:700px){.evo{display:none}.keys{display:none}.ctl{grid-template-columns:1fr}.card h1{font-size:38px}.obj{width:220px;font-size:12px}}
 </style>
 <script type="importmap">
 {"imports":{
@@ -99,7 +119,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 2 · Torre de Testes</small></div>
+  <div class="brand">BRUMA<small>Etapa 3 · Combate e Evolução</small></div>
+  <div class="panel evo" id="evo">
+    <div class="row"><b id="evoName">Nível 1 · Bruma Jovem</b><span id="evoKills">0 abates</span></div>
+    <div class="bar evob"><i id="evoB"></i></div>
+    <div class="evonext" id="evoNext">Próxima mutação: 2 essências</div>
+    <ul id="evoMut"></ul>
+    <div class="row shard"><span>Estilhaço de Aço (X)</span><b id="shardV">bloqueado</b></div>
+  </div>
+  <div id="hurt"></div>
+  <div id="lvBanner"><b id="lvTitle"></b><span id="lvText"></span></div>
   <div class="panel stats">
     <div class="row"><span>Coesão da Bruma</span><b id="cohV">100</b></div>
     <div class="bar" id="cohBar"><i id="cohB"></i></div>
@@ -116,6 +145,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
     <div class="arms">
       <div class="arm" id="arm0"><span>Braço esq. · livre</span><div class="bar"><i></i></div></div>
       <div class="arm" id="arm1"><span>Braço dir. · livre</span><div class="bar"><i></i></div></div>
+      <div class="arm" id="arm2"><span>Braço 3 · bloqueado</span><div class="bar"><i></i></div></div>
+      <div class="arm" id="arm3"><span>Braço 4 · bloqueado</span><div class="bar"><i></i></div></div>
     </div>
     <div class="row" style="margin-top:8px"><span>Comprimento dos braços</span><b id="armLenV" style="font-weight:500">2.2 m</b></div>
   </div>
@@ -138,6 +169,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
     <div><kbd>Roda</kbd><span>comprimento braço</span></div>
     <div><kbd>F / meio</kbd><span>travar alvo</span></div>
     <div><kbd>R / T</kbd><span>checkpoint / puzzles</span></div>
+    <div><kbd>G</kbd><span>chicote de bruma</span></div>
+    <div><kbd>X</kbd><span>Estilhaço de Aço</span></div>
   </div>
   <div id="toast"></div>
 </div>
@@ -145,7 +178,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
 <div id="overlay">
   <div class="card">
     <h1>Bruma</h1>
-    <p>Etapa 2: braços de bruma e a Torre de Testes. Retícula azul: os cliques empurram e puxam aço. Retícula laranja: os cliques lançam braços que agarram, puxam e balançam. O percurso de 3 salas começa na abertura da parede norte da arena.</p>
+    <p>Etapa 3: Guardas Inquisidores e Brutos Blindados patrulham a arena e a Torre de Testes. Arranque lanças com um puxão, empurre guardas pela armadura contra paredes e abismos, arremesse metal pesado (p = m·v) e chicoteie inimigos vulneráveis com os braços. Absorva a essência dos derrotados para evoluir: 2 abates → Espectro Denso, 5 abates → Soberano das Brumas.</p>
     <div class="ctl">
       <div><kbd>WASD</kbd>mover</div>
       <div><kbd>Mouse</kbd>girar câmera</div>
@@ -160,6 +193,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
       <div><kbd>F ou botão do meio</kbd>travar alvo</div>
       <div><kbd>R</kbd>voltar ao checkpoint</div>
       <div><kbd>T</kbd>reiniciar puzzles · <kbd style="min-width:0">Esc</kbd> pausa</div>
+      <div><kbd>G (segurar)</kbd>chicote: braço extra na mira</div>
+      <div><kbd>X</kbd>Estilhaço de Aço (nível 2+)</div>
     </div>
     <span class="go" id="goBtn">Carregando…</span>
     <div id="err"></div>
@@ -526,6 +561,7 @@ function resolve(A, B, n, depth) {
   _rv.subVectors(vB, A.vel);
   const vn = _rv.dot(n);
   if (vn >= 0) return;
+  onImpact(A, B, -vn, n); // Etapa 3: dano por impacto (p = m·v)
   const e = vn < -2 ? Math.max(A.rest, B.rest) : 0;
   const jn = -(1 + e) * vn / iS;
   A.vel.addScaledVector(n, -jn * iA);
@@ -535,7 +571,7 @@ function resolve(A, B, n, depth) {
   // Atrito. Para o jogador no chão, o atrito é a TRAÇÃO: ele "agarra" o piso
   // e só desliza se a força externa (ex.: aço) superar μ·N — daí a ancoragem.
   _rv.subVectors(vB, A.vel);
-  if (A.isPlayer && n.y < -0.5) _rv.add(player.traction);
+  if (A.traction && n.y < -0.5) _rv.add(A.traction); // jogador e inimigos "andam" pelo atrito
   else if (A.isPlayer && player.climbing && Math.abs(n.y) < 0.5) _rv.y += CFG.climbSpeed; // garras na parede
   _t.copy(_rv).addScaledVector(n, -_rv.dot(n));
   const vt = _t.length();
@@ -555,13 +591,21 @@ function collidePair(A, B) {
   } else if (B.shape === 'sphere') {
     hit = sphereBox(bc, B.r, A.pos, A.half, contact); if (hit) contact.n.negate();
   } else hit = boxBox(A.pos, A.half, bc, B.half, contact);
-  if (hit) resolve(A, B, contact.n, contact.depth);
+  if (!hit) return;
+  // Etapa 3: inimigos (caixas) sobem degraus baixos (placas, soleiras) em vez de travar na quina
+  if (A.enemy && B.static && Math.abs(contact.n.y) < 0.5) {
+    const step = B.center.y + B.half.y - (A.pos.y - A.half.y);
+    if (step > 0 && step < 0.4) { A.pos.y += step + 0.005; if (A.vel.y < 0) A.vel.y = 0; return; }
+  }
+  resolve(A, B, contact.n, contact.depth);
 }
 
 function physicsStep(dt) {
   playerPreStep(dt); // controles + forças alomânticas + braços (lê os contatos do passo anterior)
   for (const H of hinges) stepHinge(H, dt);
+  enemiesStep(dt); // Etapa 3: forças nos inimigos, lança na mão
   for (const b of bodies) {
+    if (b.ghost) { b.force.set(0, 0, 0); continue; } // lança presa à mão: sem física própria
     b.prev.copy(b.pos);
     const sp = b.vel.length();
     b.force.addScaledVector(b.vel, -b.drag * sp);           // arrasto quadrático
@@ -578,6 +622,7 @@ function physicsStep(dt) {
   for (let it = 0; it < 2; it++) {
     for (let i = 0; i < bodies.length; i++) {
       const A = bodies[i];
+      if (A.ghost) continue;
       for (const S of statics) {
         if (S.grate && A.isPlayer && mistPass) continue; // a bruma flui pela grade
         if (far(A, S.center, S.half)) continue;
@@ -585,7 +630,7 @@ function physicsStep(dt) {
       }
       for (let j = i + 1; j < bodies.length; j++) {
         const B = bodies[j];
-        if (farBodies(A, B)) continue;
+        if (B.ghost || farBodies(A, B)) continue;
         collidePair(A, B);
       }
     }
@@ -602,7 +647,7 @@ function raycast(o, d, maxT, opt = {}) {
     if (t < best) { best = t; hs = S; hb = null; }
   }
   if (opt.dynamic) for (const b of bodies) {
-    if (b.isPlayer) continue;
+    if (b.isPlayer || b.ghost) continue;
     const t = b.shape === 'sphere' ? raySphere(o, d, b.pos, b.r) : rayBox(o, d, b.pos, b.half);
     if (t < best) { best = t; hb = b; hs = null; }
   }
@@ -714,6 +759,7 @@ function updateButtons() {
   for (const B of buttons) {
     let load = 0;
     for (const b of bodies) { // soma a massa de tudo que repousa sobre a placa
+      if (b.ghost) continue;
       const hx = b.shape === 'sphere' ? b.r * 0.7 : b.half.x, hz = b.shape === 'sphere' ? b.r * 0.7 : b.half.z;
       const hy = b.shape === 'sphere' ? b.r : b.half.y;
       if (Math.abs(b.pos.x - B.x) > B.h + hx || Math.abs(b.pos.z - B.z) > B.h + hz) continue;
@@ -876,6 +922,7 @@ const OBJ = [
   { t: 'Desafio 1 · Transposição', d: 'Disperse (Shift) pela grade da cela e empurre o bloco de 60 kg até o botão gigante.', done: () => mainDoor.t > 0.95 },
   { t: 'Desafio 2 · Catapulta', d: 'Alterne puxar (dir.) e empurrar (esq.) nas vigas suspensas até a plataforma elevada.', done: () => cpIndex >= 3 },
   { t: 'Desafio 3 · Balança', d: 'Puxe a alavanca com um braço, arranque o contrapeso para o canal (condensado) e cruze a cauda disperso.', done: () => course.end >= 0 },
+  { t: 'Evolução · Soberano das Brumas', d: 'Derrote inimigos e absorva 5 essências (2 para o nível 2).', done: () => evo.level >= 3 }
 ];
 const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function updateCourse(dt) {
@@ -902,10 +949,10 @@ function updateCourseVisuals(dt) {
   goal.material.opacity = (course.end >= 0 ? 0.6 : 0.28) + 0.1 * Math.sin(performance.now() / 400);
 }
 function resetPuzzles() {
-  for (const b of bodies) if (!b.isPlayer) { b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0); }
+  for (const b of bodies) if (!b.isPlayer && !b.enemy && !b.weapon) { b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0); }
   for (const H of hinges) { H.th = H.th0; H.w = 0; hingePose(H); }
   for (const d of doors) d.t = 0;
-  releaseArm(0); releaseArm(1);
+  releaseAllArms();
   toast('Puzzles reiniciados');
 }
 
@@ -913,15 +960,16 @@ function resetPuzzles() {
    6. JOGADOR — estados, controles, alomancia
    ===================================================================== */
 const keys = {};
-const mouse = { left: false, right: false, mode: ['steel', 'steel'] }; // cada botão: 'steel' ou 'arm'
+const mouse = { left: false, right: false, mode: ['steel', 'steel'], armIdx: [0, 1] }; // cada botão: 'steel' ou 'arm'
 const player = {
   body: pBody, mode: 'cond', mass: CFG.cond.mass, radius: CFG.cond.radius, cohesion: 100,
   traction: new V3(), groundN: new V3(0, 1, 0), wallN: new V3(), lastWallN: new V3(), wallContact: false,
   lastGround: -1, lastWall: -1, lastClimb: -9, mantled: false, climbing: false,
   jumpPressed: -9, burstCd: 0, altitude: 0, groundY: 0, massMode: 'base', blockedMsgT: 0,
-  wish: new V3(), tentCount: 0, tentDir: new V3(),
+  wish: new V3(), tentCount: 0, tentDir: new V3(), scale: 1, invuln: 0,
   steel: { power: 0, dir: 0, target: null, locked: false, aim: new V3(), F: 0, anchored: false, candidate: null },
 };
+pBody.traction = player.traction;
 const camState = { yaw: 0, pitch: -0.18, dist: 6.5, curDist: 6.5, target: new V3().copy(SPAWN), fov: 72 };
 
 function inputWish(out) {
@@ -1044,7 +1092,7 @@ function setMode(mode) {
   b.drag = mode === 'cond' ? CFG.cond.drag : CFG.mist.drag;
 }
 function tryCondense() {
-  const r = CFG.cond.radius, b = player.body;
+  const r = CFG.cond.radius * player.scale, b = player.body;
   for (const dy of [0, 0.38, 0.7, -0.3]) {
     _tmp.copy(b.pos); _tmp.y += dy;
     if (sphereFree(_tmp, r)) {
@@ -1066,7 +1114,7 @@ function updateModeAndMass(dt) {
     if (keys.KeyE && player.cohesion > 1) { tgt = CFG.massHeavy; player.massMode = 'heavy'; }
     else if (keys.KeyQ && player.cohesion > 1) { tgt = CFG.massLight; player.massMode = 'light'; }
     player.mass += (tgt - player.mass) * Math.min(1, 5 * dt);
-    player.radius = CFG.cond.radius * Math.cbrt(player.mass / CFG.cond.mass);
+    player.radius = CFG.cond.radius * player.scale * Math.cbrt(player.mass / CFG.cond.mass);
   } else {
     player.mass += (CFG.mist.mass - player.mass) * Math.min(1, 10 * dt);
     player.radius = CFG.mist.radius; player.massMode = 'mist';
@@ -1093,9 +1141,9 @@ function respawn() {
   const b = player.body, cp = CHECKPOINTS[cpIndex].pos;
   b.pos.copy(cp); b.prev.copy(cp); b.vel.set(0, 0, 0);
   player.cohesion = 100; player.steel.locked = false; player.steel.target = null;
-  releaseArm(0); releaseArm(1);
+  releaseAllArms();
   if (player.mode === 'mist') { player.mode = 'cond'; setMode('cond'); }
-  for (const o of bodies) if (!o.isPlayer && o.pos.y < -10) { o.pos.copy(o.home); o.prev.copy(o.home); o.vel.set(0, 0, 0); }
+  for (const o of bodies) if (!o.isPlayer && !o.enemy && !o.weapon && o.pos.y < -10) { o.pos.copy(o.home); o.prev.copy(o.home); o.vel.set(0, 0, 0); }
 }
 
 /* =====================================================================
@@ -1295,7 +1343,7 @@ const _m4 = new THREE.Matrix4(), _s = new V3(), _base = new V3(), _ctrl = new V3
 
 function updateTentacles(dt, core) {
   const R = player.radius, cond = player.mode === 'cond';
-  const reach = cond ? 1.4 + R * 1.8 : 1.6;
+  const reach = (cond ? 1.4 + R * 1.8 : 1.6) * evo.tentReach;
   // manutenção: tentáculos longe demais se recolhem
   for (const t of tents) {
     if (!t.on) continue;
@@ -1317,7 +1365,7 @@ function updateTentacles(dt, core) {
       if (!h || h.t < R * 0.5) continue;
       if (tents.some(t => t.on && !t.retract && t.anchor.distanceToSquared(h.point) < 0.5)) continue;
       const slot = tents.find(t => !t.on);
-      if (!slot) break;
+      if (!slot || tents.filter(t => t.on).length >= evo.tentCap) break;
       Object.assign(slot, { on: true, ext: 0, retract: false, age: 0, life: 0.8 + Math.random() * 2.2, body: h.body });
       slot.anchor.copy(h.point);
       if (h.body) slot.local.subVectors(h.point, h.body.pos);
@@ -1355,7 +1403,7 @@ function updateTentacles(dt, core) {
 
 function updateMistBody(dt, core, vel) {
   mistT += ((player.mode === 'mist' ? 1 : 0) - mistT) * Math.min(1, 6 * dt);
-  const R = player.mode === 'cond' ? player.radius : CFG.cond.radius;
+  const R = player.mode === 'cond' ? player.radius : CFG.cond.radius * player.scale;
   const now = performance.now() / 1000;
   const spread = lerp(R * 0.95, 1.45, mistT);
   const k = lerp(170, 22, mistT), damp = lerp(0.84, 0.93, mistT);
@@ -1420,7 +1468,7 @@ capRing.rotation.x = -Math.PI / 2; scene.add(capRing);
    pela massa efetiva do par (frequência natural CFG.armFreq, amortecimento
    crítico) e força máxima limitada: massa demais pendurada faz o braço ceder.
    ===================================================================== */
-const arms = [0, 1].map((i) => ({
+const arms = [0, 1, 2, 3].map((i) => ({
   i, state: 'idle', ext: 0, kind: null, body: null, hinge: null, local: new V3(), point: new V3(),
   len: 2, tension: 0, hit: false, held: false, dist0: 1,
 }));
@@ -1456,7 +1504,7 @@ function assistHit(hitT) {
       best = d; found = true; _assist.point.copy(_av); _assist.body = body; _assist.box = box; _assist.t = t;
     }
   };
-  for (const b of bodies) if (!b.isPlayer && !b.metal && b.half) test(b.pos, b.half, b, null);
+  for (const b of bodies) if (!b.isPlayer && !b.ghost && b.half && (!b.metal || (b.enemy && !b.enemy.dead))) test(b.pos, b.half, b, null); // + inimigos (chicote)
   for (const H of hinges) for (const s of H.segs) test(s.center, s.half, null, s);
   return found ? _assist : null;
 }
@@ -1468,8 +1516,11 @@ function clickWillGrab() {
   if (st.locked) return false;
   const h = reticleHit();
   const hitT = h ? h.t : 80;
+  if (h && h.body && h.body.enemy && !h.body.enemy.dead && enemyVulnerable(h.body.enemy)
+      && h.point.distanceTo(player.body.pos) <= CFG.armReach) return true; // chicote no inimigo exposto
   const hitMetal = h && ((h.body && h.body.metal) || (h.box && h.box.metal));
-  if (!hitMetal && assistHit(hitT)) return true;
+  const ah = !hitMetal && assistHit(hitT);
+  if (ah && (!ah.body || !ah.body.enemy || enemyVulnerable(ah.body.enemy))) return true;
   if (!h || hitMetal) return false;
   if (h.point.distanceTo(player.body.pos) > CFG.armReach) return false;
   // objetos agarráveis (caixas de madeira, alavanca, ponte) na frente do metal roubam o clique;
@@ -1501,6 +1552,13 @@ function shootArm(i) {
   }
   a.dist0 = Math.max(1, a.point.distanceTo(core));
 }
+function releaseAllArms() { for (const a of arms) releaseArm(a.i); }
+// Braço livre entre os desbloqueados pelo nível (os extras primeiro para o G)
+function freeArm(preferExtra) {
+  const order = preferExtra ? [2, 3, 0, 1] : [0, 1, 2, 3];
+  for (const i of order) if (i < evo.arms && arms[i].state === 'idle') return i;
+  return -1;
+}
 function releaseArm(i) {
   const a = arms[i];
   a.held = false;
@@ -1513,7 +1571,10 @@ function updateArms(dt) {
       if (!a.held) a.state = 'retract';
       else if (a.ext >= 1) {
         a.ext = 1;
-        if (a.hit) { a.state = 'hold'; a.len = Math.max(CFG.armLenMin, armWorldPoint(a, _ap).distanceTo(player.body.pos)); }
+        if (a.hit) {
+          a.state = 'hold'; a.len = Math.max(CFG.armLenMin, armWorldPoint(a, _ap).distanceTo(player.body.pos));
+          if (a.kind === 'body' && a.body.enemy) whipHit(a.body.enemy); // Etapa 3: chicote de bruma
+        }
         else a.state = 'retract';
       }
     } else if (a.state === 'retract') {
@@ -1555,8 +1616,9 @@ function armPhysics(b, dt) {
 
 // Render: cadeia de esferas sobre uma Bézier quadrática; afina e estica sob tensão
 const ASEG = 26;
+const ARM_OFF = [[-1, 0.15], [1, 0.15], [-0.6, 0.6], [0.6, 0.6]]; // saída de cada braço no corpo
 const armMat = new THREE.MeshStandardMaterial({ color: 0x1f232b, metalness: 0.8, roughness: 0.3, emissive: 0x6f9cff, emissiveIntensity: 0, transparent: true });
-const armMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), armMat, 2 * ASEG);
+const armMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), armMat, 4 * ASEG);
 armMesh.castShadow = true; armMesh.frustumCulled = false; scene.add(armMesh);
 function renderArms(core) {
   const R = player.radius, mist = player.mode === 'mist', now = performance.now() / 1000;
@@ -1566,7 +1628,8 @@ function renderArms(core) {
   for (const a of arms) {
     if (a.state === 'idle') { for (let j = 0; j < ASEG; j++) armMesh.setMatrixAt(k++, _m4.makeScale(0, 0, 0)); continue; }
     const P = a.state === 'hold' ? armWorldPoint(a, _ap) : _ap.copy(a.point);
-    _ab.copy(core).addScaledVector(_side, (a.i ? 1 : -1) * R * 0.45); _ab.y += R * 0.15;
+    const off = ARM_OFF[a.i];
+    _ab.copy(core).addScaledVector(_side, off[0] * R * 0.45); _ab.y += R * off[1];
     _at.lerpVectors(_ab, P, a.ext);
     const L = _ab.distanceTo(_at), tens = clamp(a.tension / maxF, 0, 1);
     maxT = Math.max(maxT, tens);
@@ -1574,7 +1637,7 @@ function renderArms(core) {
     _ac.lerpVectors(_ab, _at, 0.5);
     _ac.y -= (1 - tens) * 0.22 * L;
     _ac.addScaledVector(_side, Math.sin(now * 5 + a.i * 2) * 0.08 * L * (1 - tens));
-    const thick = (mist ? 0.55 : R / 0.6) * lerp(1, 0.45, tens);
+    const thick = (mist ? 0.55 : R / 0.6) * lerp(1, 0.45, tens) * [1, 1.15, 1.35][evo.level - 1];
     for (let j = 0; j < ASEG; j++) {
       const u = (j + 1) / ASEG, wv = 1 - u;
       _pt.set(0, 0, 0).addScaledVector(_ab, wv * wv).addScaledVector(_ac, 2 * wv * u).addScaledVector(_at, u * u);
@@ -1635,6 +1698,560 @@ function updateTrail(dt, core, vel) {
 }
 
 /* =====================================================================
+   8c. ETAPA 3 — INIMIGOS (Guardas Inquisidores e Brutos Blindados)
+   Corpos dinâmicos no MESMO solver do jogador: colidem com o cenário,
+   dobradiças, caixas e entre si. A IA só escolhe uma velocidade desejada
+   (tração, como o jogador); a física decide o resto.
+   ===================================================================== */
+const EN = {
+  guard: { name: 'Guarda Inquisidor', hp: 100, mass: 65, half: new V3(0.38, 0.9, 0.38), mu: 0.9,
+    walk: 2.2, run: 4.8, range: 17, fov: 1.75, atkRange: 2.3, windup: 0.45, recover: 0.7, dmg: 20, knock: 9 },
+  brute: { name: 'Bruto Blindado', hp: 220, mass: 160, half: new V3(0.6, 1.1, 0.6), mu: 1.2,
+    walk: 1.6, run: 3.2, range: 14, fov: 1.9, atkRange: 2.6, windup: 0.75, recover: 0.9, dmg: 28, knock: 14 },
+};
+const enemies = [], essences = [];
+const DOWN = new V3(0, -1, 0);
+const _e1 = new V3(), _e2 = new V3(), _e3 = new V3(), _e4 = new V3(), _ep = new V3();
+
+function iconTexture(ch, color) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = color; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#fff'; g.font = '700 44px Sora, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, 32, 35);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const ICON_ALERT = iconTexture('!', '#e2463c'), ICON_SEARCH = iconTexture('?', '#f08a24');
+const STATE_COL = { patrol: 0xffc04d, search: 0xff8a3c, alert: 0xff3b30, attack: 0xff3b30, stun: 0x8fc4ff, dead: 0x222222 };
+
+function makeEnemy(type, x, groundY, z, wps) {
+  const T = EN[type], H = T.half;
+  const pos = new V3(x, groundY + H.y + 0.02, z);
+  const group = new THREE.Group(); scene.add(group);
+  const armorMat = steelMat();
+  const bronze = new THREE.MeshStandardMaterial({ color: type === 'brute' ? 0x8a6a3e : 0xb08d57, metalness: 0.75, roughness: 0.38 });
+  const cloth = mat(type === 'brute' ? 0x2f2a33 : 0x5a2734);
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(H.x * 0.62, H.y * 0.9, H.z * 0.75), cloth);
+    leg.geometry.translate(0, -H.y * 0.45, 0); // pivô no quadril
+    leg.position.set(sx * H.x * 0.45, -H.y * 0.1, 0); leg.castShadow = true; group.add(leg); legs.push(leg);
+  }
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(H.x * 2, H.y * 0.95, H.z * 1.6), armorMat);
+  torso.position.y = H.y * 0.35; torso.castShadow = true; group.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(H.x * 0.55, 14, 10), bronze);
+  head.position.y = H.y * 0.95; head.castShadow = true; group.add(head);
+  const eye = new THREE.Mesh(new THREE.BoxGeometry(H.x * 0.75, 0.07, 0.06), new THREE.MeshBasicMaterial({ color: STATE_COL.patrol }));
+  eye.position.set(0, H.y * 0.97, H.x * 0.5); group.add(eye);
+  let shield = null;
+  if (type === 'brute') {
+    for (const sx of [-1, 1]) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.7), bronze);
+      pad.position.set(sx * (H.x + 0.12), H.y * 0.72, 0); pad.castShadow = true; group.add(pad);
+    }
+    shield = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.55, 0.12), armorMat);
+    shield.position.set(0, H.y * 0.15, H.z + 0.18); shield.castShadow = true; group.add(shield);
+  }
+  // cone de visão no chão (setor circular)
+  const cone = new THREE.Mesh(new THREE.CircleGeometry(T.range, 28, -Math.PI / 2 - T.fov / 2, T.fov),
+    new THREE.MeshBasicMaterial({ color: STATE_COL.patrol, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+  cone.rotation.x = -Math.PI / 2; cone.position.y = -H.y + 0.05; group.add(cone);
+  const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICON_ALERT, transparent: true, depthWrite: false }));
+  icon.scale.setScalar(0.6); icon.visible = false; scene.add(icon);
+  const hpBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1b1f27, transparent: true, opacity: 0.75, depthWrite: false }));
+  const hpFill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff5a4e, depthWrite: false }));
+  hpBg.center.set(0, 0.5); hpFill.center.set(0, 0.5); hpBg.renderOrder = 1; hpFill.renderOrder = 2;
+  hpBg.visible = hpFill.visible = false; scene.add(hpBg, hpFill);
+
+  const body = addBody({ shape: 'box', pos, half: H.clone(), mass: T.mass, mu: T.mu, rest: 0.05, drag: 0.02 });
+  body.metal = true; body.traction = new V3();
+  const first = wps[0];
+  const e = {
+    type, T, body, group, torso, head, eye, cone, icon, hpBg, hpFill, legs, shield, armorMat,
+    hp: T.hp, yaw: Math.atan2(first[0] - x, first[1] - z), state: 'patrol',
+    wps: wps.map((w) => new V3(w[0], 0, w[1])), wp: 0, wait: 0, aware: 0, lastSeen: new V3(), lostT: 0,
+    stun: 0, offBal: 0, atkT: 0, atkHit: false, thrust: 0, invT: 0, flash: 0, hpShow: 0, braced: false, seen: false,
+    dead: false, deadT: 0, fall: 0, removed: false, disarmed: false, weapon: null, wMesh: null,
+    lastGround: pos.clone(), perceiveT: Math.random() * 0.1, walkPh: Math.random() * 6,
+  };
+  body.enemy = e;
+  e.metal = { name: (type === 'guard' ? 'Guarda' : 'Bruto') + ' · armadura', mass: T.mass, body, mesh: torso, mat: armorMat, aim: new V3(), dist: 0, kind: 'Inimigo' };
+  metals.push(e.metal);
+  if (type === 'guard') { // lança de aço na mão (metal separado: pode ser arrancada)
+    const wMat = steelMat();
+    const wMesh = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.0, 8), wMat);
+    shaft.rotation.z = Math.PI / 2; shaft.castShadow = true; wMesh.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.35, 8), wMat);
+    tip.rotation.z = -Math.PI / 2; tip.position.x = 1.15; tip.castShadow = true; wMesh.add(tip);
+    scene.add(wMesh);
+    const wb = addBody({ shape: 'box', pos: pos.clone(), half: new V3(1.0, 0.06, 0.06), mass: 4, mu: 0.4, rest: 0.1 });
+    wb.metal = true; wb.ghost = true; wb.weapon = true; wb.mesh = null;
+    metals.push({ name: 'Lança de Aço', mass: 4, body: wb, mesh: wMesh, mat: wMat, aim: new V3(), dist: 0, kind: 'Arma' });
+    e.weapon = wb; e.wMesh = wMesh;
+  }
+  enemies.push(e);
+  return e;
+}
+
+function handPos(e, out) {
+  const s = Math.sin(e.yaw), c = Math.cos(e.yaw), H = e.T.half, b = e.body;
+  const fw = 0.25 + e.thrust * 0.9;
+  return out.set(b.pos.x + c * (H.x + 0.14) + s * fw, b.pos.y + 0.05, b.pos.z - s * (H.x + 0.14) + c * fw);
+}
+function isFrontal(e, p) { // o ponto p está no cone frontal (±70°) do inimigo?
+  _e4.subVectors(p, e.body.pos); _e4.y = 0;
+  const d = _e4.length(); if (d < 1e-3) return true;
+  return (_e4.x * Math.sin(e.yaw) + _e4.z * Math.cos(e.yaw)) / d > 0.34;
+}
+function enemyVulnerable(e) {
+  return e.dead ? false : e.stun > 0 || e.disarmed || e.offBal > 0 || !isFrontal(e, player.body.pos);
+}
+function dropWeapon(e, vel) {
+  const w = e.weapon; if (!w) return;
+  w.ghost = false; w.vel.copy(vel); e.weapon = null; e.looseW = w;
+}
+
+// ---- percepção: alcance, cone e linha de visão (grades não bloqueiam a vista) ----
+function canSee(e, dist, toP) {
+  const T = e.T, mist = player.mode === 'mist';
+  const range = T.range * (mist ? 0.55 : 1) * (e.state === 'alert' ? 1.4 : 1);
+  if (dist > range) return false;
+  if (dist > 1.5 && e.state !== 'alert') {
+    const cosA = (toP.x * Math.sin(e.yaw) + toP.z * Math.cos(e.yaw)) / dist;
+    if (cosA < Math.cos(T.fov / 2)) return false;
+  }
+  _e3.copy(e.body.pos); _e3.y += T.half.y * 0.75;
+  _e4.subVectors(player.body.pos, _e3);
+  const L = _e4.length(); _e4.multiplyScalar(1 / L);
+  return !raycast(_e3, _e4, Math.max(0, L - player.radius), { skipGrate: true });
+}
+// ---- navegação: sensores de parede e de borda (não cai sozinho em abismos) ----
+function steer(e, dir) {
+  const b = e.body, H = e.T.half;
+  const clear = (d) => {
+    _e3.copy(b.pos); _e3.y -= H.y * 0.4;
+    if (raycast(_e3, d, H.x + 1.1, {})) return false;                  // parede à frente
+    _ep.copy(b.pos).addScaledVector(d, H.x + 0.7);
+    return !!raycast(_ep, DOWN, H.y + 1.6, { dynamic: true });         // há chão à frente
+  };
+  if (clear(dir)) return;
+  for (const a of [0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) {
+    _e4.copy(dir).applyAxisAngle(UP, a);
+    if (clear(_e4)) { dir.copy(_e4); return; }
+  }
+  dir.set(0, 0, 0);
+  if (e.state === 'patrol') e.wp = (e.wp + 1) % e.wps.length;
+}
+
+// ---- IA (por quadro) ----
+function updateEnemies(dt) {
+  const P = player.body.pos;
+  for (const e of enemies) {
+    if (e.removed) continue;
+    const b = e.body, T = e.T;
+    if (e.dead) { e.deadT += dt; if (e.deadT > 7) removeEnemy(e); continue; }
+    if (b.pos.y < -8) { killEnemy(e, 'queda'); continue; }
+    if (b.grounded) e.lastGround.copy(b.pos);
+    e.stun = Math.max(0, e.stun - dt); e.offBal -= dt; e.invT -= dt; e.flash -= dt; e.hpShow -= dt;
+    e.thrust = Math.max(0, e.thrust - dt * 2.5);
+    _e1.subVectors(P, b.pos); const dy = _e1.y; _e1.y = 0; const dist = _e1.length();
+    e.perceiveT -= dt;
+    if (e.perceiveT <= 0) { e.perceiveT = 0.1; e.seen = canSee(e, dist, _e1); }
+    const touch = dist < 2.2 && Math.abs(dy) < 2.5;
+    if (e.seen || touch) { e.aware = Math.min(1.5, e.aware + dt * (1.4 + 5 * Math.max(0, 1 - dist / T.range))); e.lastSeen.copy(P); e.lostT = 0; }
+    else { e.aware = Math.max(0, e.aware - dt * 0.25); e.lostT += dt; }
+
+    if (e.stun > 0) e.state = 'stun';
+    else if (e.state === 'stun') e.state = 'alert';
+    if (e.state !== 'stun' && e.state !== 'attack') {
+      if (e.aware >= 1) { if (e.state !== 'alert') toastOnce(e, `${T.name}: alerta!`); e.state = 'alert'; }
+      else if (e.state === 'alert' && e.lostT > 5) e.state = 'search';
+      else if (e.state === 'patrol' && e.aware > 0.25) e.state = 'search';
+      else if (e.state === 'search' && e.aware <= 0.02) e.state = 'patrol';
+    }
+    let want = null, speed = 0, face = null;
+    if (e.state === 'patrol') {
+      const w = e.wps[e.wp];
+      _e2.set(w.x - b.pos.x, 0, w.z - b.pos.z);
+      if (_e2.length() < 0.8) { e.wait += dt; if (e.wait > 1.2) { e.wait = 0; e.wp = (e.wp + 1) % e.wps.length; } }
+      else { want = _e2; speed = T.walk; }
+    } else if (e.state === 'search') {
+      _e2.subVectors(e.lastSeen, b.pos); _e2.y = 0; face = _e2;
+      if (e.lostT > 0.6 && _e2.length() > 1.5) { want = _e2; speed = T.walk; }
+    } else if (e.state === 'alert') {
+      _e2.subVectors(e.lastSeen, b.pos); _e2.y = 0; face = _e2;
+      const range = e.disarmed ? 1.6 : T.atkRange;
+      if ((e.seen || touch) && dist < range + player.radius && Math.abs(dy) < 1.8) { e.state = 'attack'; e.atkT = 0; e.atkHit = false; }
+      else if (_e2.length() > 0.9) { want = _e2; speed = e.disarmed ? T.run * 0.8 : T.run; }
+      else if (!e.seen) e.state = 'search';
+    } else if (e.state === 'attack') {
+      _e2.subVectors(P, b.pos); _e2.y = 0; face = _e2;
+      e.atkT += dt;
+      const wind = e.disarmed ? 0.3 : T.windup;
+      if (e.atkT < wind) e.thrust = -0.35 * (e.atkT / wind);          // recua a lança (aviso)
+      if (!e.atkHit && e.atkT >= wind) { e.atkHit = true; strike(e); }
+      if (e.atkT >= wind + T.recover) e.state = 'alert';
+    }
+    b.traction.set(0, 0, 0);
+    if (want && speed > 0 && e.state !== 'stun' && e.offBal <= 0) {
+      want.normalize(); steer(e, want);
+      if (want.lengthSq() > 0) { b.traction.copy(want).multiplyScalar(speed); if (!face) face = want; }
+    }
+    if (face && face.lengthSq() > 1e-4 && e.state !== 'stun') {
+      let d = Math.atan2(face.x, face.z) - e.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const turn = (e.type === 'brute' ? 2.6 : 5) * dt;
+      e.yaw += clamp(d, -turn, turn);
+    }
+  }
+}
+const lastToast = new WeakMap();
+function toastOnce(e, msg) { const t = lastToast.get(e) || -9; if (simTime - t > 6) { toast(msg); lastToast.set(e, simTime); } }
+
+function strike(e) {
+  const b = e.body;
+  _e1.subVectors(player.body.pos, b.pos); const dy = _e1.y; _e1.y = 0; const d = _e1.length();
+  const range = (e.disarmed ? 1.6 : e.T.atkRange) + player.radius;
+  const cosA = d > 1e-3 ? (_e1.x * Math.sin(e.yaw) + _e1.z * Math.cos(e.yaw)) / d : 1;
+  e.thrust = 1;
+  if (d < range && Math.abs(dy) < 2 && cosA > 0.4) damagePlayer(e.disarmed ? 8 : e.T.dmg, b.pos, e.disarmed ? 5 : e.T.knock);
+}
+
+// ---- física dos inimigos (por subpasso, antes da integração) ----
+function enemiesStep(dt) {
+  for (const e of enemies) {
+    if (e.removed) continue;
+    const b = e.body, w = e.weapon;
+    if (w && w.ghost) { // lança na mão: força de aço puxando além da pegada arranca; senão, passa ao guarda
+      const f = w.force;
+      if (f.lengthSq() > 1) {
+        _e3.subVectors(player.body.pos, w.pos).normalize();
+        if (!e.dead && f.dot(_e3) > 420) {
+          dropWeapon(e, _e3.multiplyScalar(7).add(_e4.set(0, 2, 0)));
+          e.disarmed = true; e.stun = Math.max(e.stun, 0.6); e.aware = 1.5;
+          toast('Lança arrancada! O guarda está desarmado');
+        } else b.force.add(f);
+      }
+      if (e.weapon) { handPos(e, w.pos); w.prev.copy(w.pos); w.vel.copy(b.vel); }
+      w.force.set(0, 0, 0);
+    }
+    if (e.dead) { b.traction.set(0, 0, 0); b.mu = 0.8; continue; }
+    // reação a forças fortes (aço, braços, estilhaço)
+    e.braced = false;
+    if (b.force.length() > 600) {
+      if (e.aware < 1) { e.aware = 1.2; e.lastSeen.copy(player.body.pos); } // sentiu o puxão: sabe onde você está
+      if (e.type === 'brute' && e.stun <= 0 && isFrontal(e, player.body.pos)) e.braced = true; // escudo plantado
+      else e.offBal = Math.max(e.offBal, 0.5);                                            // perde o equilíbrio
+    }
+    b.mu = e.braced ? 3 : (e.offBal > 0 || e.stun > 0 ? 0.25 : e.T.mu);
+    if (e.offBal > 0 || e.stun > 0) b.traction.set(0, 0, 0);
+  }
+}
+
+// ---- dano ----
+function hurtEnemy(e, dmg, src) {
+  if (e.dead || dmg <= 0 || e.invT > 0) return 0;
+  e.hp -= dmg; e.flash = 0.2; e.hpShow = 3; e.invT = 0.12;
+  e.aware = 1.5; e.lastSeen.copy(player.body.pos);
+  if (dmg >= 18) e.stun = Math.max(e.stun, Math.min(2.5, 0.6 + dmg / 60));
+  if (e.hp <= 0) killEnemy(e, src);
+  return dmg;
+}
+// Chamado pelo solver em todo contato que se aproxima (speed = velocidade normal relativa)
+function onImpact(A, B, speed, n) {
+  if (B.static) {
+    if (A.enemy && speed > 7) hurtEnemy(A.enemy, (speed - 7) * 14, 'impacto'); // arremessado contra a parede / queda
+    return;
+  }
+  const eA = A.enemy, eB = B.enemy;
+  if (!eA && !eB) return;
+  if (eA && eB) { if (speed > 8) { hurtEnemy(eA, (speed - 8) * 8, 'impacto'); hurtEnemy(eB, (speed - 8) * 8, 'impacto'); } return; }
+  const e = eA || eB, o = eA ? B : A;
+  if (o.ghost) return;
+  let dmg = 0;
+  const p = o.mass * speed; // momento linear p = m·v
+  if (o.isPlayer) {
+    if (n.y < -0.6) { // caindo em cima do inimigo
+      if (evo.level >= 3 && player.massMode === 'heavy') { dmg = p * 0.08; if (dmg > 30) toast('Esmagamento! p = ' + Math.round(p) + ' kg·m/s'); }
+    } else {
+      dmg = Math.max(0, p - 900) * 0.12;
+      if (e.type === 'brute' && isFrontal(e, o.pos)) dmg *= 0.2;
+    }
+  } else dmg = Math.max(0, p - 100) * 0.45; // arremesso cinético
+  if (dmg > 0.5) hurtEnemy(e, dmg, o.isPlayer ? 'corpo' : 'arremesso');
+}
+function whipHit(e) {
+  if (e.dead) return;
+  const vulnerable = enemyVulnerable(e);
+  const mult = [1, 1.3, 1.7][evo.level - 1];
+  if (e.type === 'brute' && !vulnerable) { toast('Bloqueado pelo escudo: ataque pelas costas ou atordoe-o'); e.aware = 1.5; return; }
+  hurtEnemy(e, (vulnerable ? 55 : 16) * mult, 'chicote');
+  if (!e.dead && vulnerable) toast('Chicote de bruma!');
+}
+function killEnemy(e, src) {
+  if (e.dead) return;
+  e.dead = true; e.state = 'dead'; e.hp = 0; e.deadT = 0;
+  dropWeapon(e, e.body.vel);
+  e.cone.visible = e.icon.visible = false;
+  e.body.traction.set(0, 0, 0);
+  const fell = src === 'queda';
+  const at = fell ? _e3.copy(e.lastGround).setY(e.lastGround.y + 1.5) : _e3.copy(e.body.pos);
+  spawnEssence(at, src === 'chicote');
+  toast(`${e.T.name} derrotado` + (fell ? ' (queda)' : src === 'arremesso' ? ' (arremesso cinético)' : ''));
+  if (fell) removeEnemy(e);
+}
+function removeEnemy(e) {
+  if (e.removed) return;
+  e.removed = true;
+  const b = e.body;
+  const bi = bodies.indexOf(b); if (bi >= 0) bodies.splice(bi, 1);
+  const mi = metals.indexOf(e.metal); if (mi >= 0) metals.splice(mi, 1);
+  scene.remove(e.group, e.icon, e.hpBg, e.hpFill);
+  if (player.steel.target === e.metal) { player.steel.target = null; player.steel.locked = false; }
+  for (const a of arms) if (a.body === b) { armWorldPoint(a, a.point); a.kind = null; a.body = null; if (a.state === 'hold') a.state = 'retract'; a.held = false; }
+  for (const t of tents) if (t.body === b) { t.body = null; t.retract = true; }
+}
+
+// ---- render ----
+const _camRight = new V3();
+function renderEnemies(alpha, dt) {
+  const now = performance.now() / 1000;
+  _camRight.set(Math.cos(camState.yaw), 0, -Math.sin(camState.yaw));
+  for (const e of enemies) {
+    if (e.removed) continue;
+    const b = e.body, H = e.T.half, g = e.group;
+    g.position.lerpVectors(b.prev, b.pos, alpha);
+    g.rotation.y = e.yaw;
+    if (e.dead) {
+      e.fall = Math.min(1, e.fall + dt * 2.5);
+      g.rotation.x = -e.fall * 1.45; g.rotation.z = 0;
+      const k = e.deadT > 5.5 ? Math.max(0.01, 1 - (e.deadT - 5.5) / 1.5) : 1; // dissolve
+      g.scale.setScalar(k);
+      e.eye.material.color.setHex(STATE_COL.dead);
+    } else {
+      const sp = Math.hypot(b.vel.x, b.vel.z);
+      e.walkPh += dt * sp * 3.2;
+      const sw = Math.sin(e.walkPh) * 0.55 * Math.min(1, sp / 2.5);
+      e.legs[0].rotation.x = sw; e.legs[1].rotation.x = -sw;
+      g.rotation.x = e.stun > 0 ? 0.22 : e.offBal > 0 ? -0.12 : 0;
+      g.rotation.z = e.stun > 0 ? Math.sin(now * 11) * 0.08 : 0;
+      const col = e.flash > 0 ? 0xffffff : STATE_COL[e.state] ?? STATE_COL.patrol;
+      e.eye.material.color.setHex(col);
+      e.cone.material.color.setHex(STATE_COL[e.state] ?? STATE_COL.patrol);
+      e.cone.material.opacity = e.state === 'patrol' ? 0.09 : e.state === 'stun' ? 0.03 : 0.16;
+      if (e.shield) e.shield.position.z = H.z + 0.18 + (e.state === 'attack' ? e.thrust * 0.5 : 0);
+    }
+    const top = g.position.y + H.y + 0.75;
+    e.icon.visible = !e.dead && (e.state === 'alert' || e.state === 'attack' || e.state === 'search');
+    if (e.icon.visible) { e.icon.material.map = e.state === 'search' ? ICON_SEARCH : ICON_ALERT; e.icon.position.set(g.position.x, top + 0.35, g.position.z); }
+    const showHp = !e.dead && (e.hpShow > 0 || e.state === 'alert' || e.state === 'attack');
+    e.hpBg.visible = e.hpFill.visible = showHp;
+    if (showHp) {
+      const w = e.type === 'brute' ? 1.4 : 1;
+      e.hpBg.position.set(g.position.x, top, g.position.z).addScaledVector(_camRight, -w / 2);
+      e.hpFill.position.copy(e.hpBg.position);
+      e.hpBg.scale.set(w, 0.12, 1); e.hpFill.scale.set(w * Math.max(0, e.hp / e.T.hp), 0.08, 1);
+    }
+    if (e.wMesh) { // lança: na mão ou solta
+      const held = e.weapon && e.weapon.ghost;
+      if (held) {
+        handPos(e, e.wMesh.position);
+        e.wMesh.rotation.set(0, e.yaw - Math.PI / 2, e.state === 'attack' ? -0.05 : 0.5);
+      } else if (e.looseW) {
+        e.wMesh.position.lerpVectors(e.looseW.prev, e.looseW.pos, alpha); e.wMesh.rotation.set(0, 0, 0);
+      }
+    }
+  }
+}
+
+/* =====================================================================
+   8d. ETAPA 3 — ABSORÇÃO, DANO NO JOGADOR E ÁRVORE DE EVOLUÇÃO
+   ===================================================================== */
+const LEVELS = [
+  { name: 'Bruma Jovem', need: 0, arms: 2, armReach: 9, armForce: 2400, scale: 1, ceiling: 6, range: 32, steel: 1800, mass: 50, heavy: 140, tent: 4, tentReach: 1, aura: 0,
+    mut: '2 braços curtos · alcance alomântico 32 m · teto da bruma 6 m' },
+  { name: 'Espectro Denso', need: 2, arms: 3, armReach: 11.5, armForce: 3200, scale: 1.3, ceiling: 10, range: 32, steel: 1800, mass: 60, heavy: 140, tent: 6, tentReach: 1.3, aura: 0.35,
+    mut: 'Corpo 30% maior · 3 braços longos e fortes · teto 10 m · Estilhaço de Aço (X)' },
+  { name: 'Soberano das Brumas', need: 5, arms: 4, armReach: 14, armForce: 4200, scale: 1.5, ceiling: 10, range: 48, steel: 2100, mass: 70, heavy: 300, tent: 8, tentReach: 1.6, aura: 1,
+    mut: '4 braços massivos · linhas de aço até 48 m · massa extrema 300 kg (E: esmaga ao cair) · aura orbital' },
+];
+const evo = { level: 1, points: 0, kills: 0, shardCd: 0, arms: 2, tentCap: 4, tentReach: 1, aura: 0, flash: 0 };
+function applyLevel(lv, announce) {
+  const L = LEVELS[lv - 1];
+  evo.level = lv; evo.arms = L.arms; evo.tentCap = L.tent; evo.tentReach = L.tentReach; evo.aura = L.aura;
+  Object.assign(CFG, { armReach: L.armReach, armMaxForce: L.armForce, mistCeiling: L.ceiling, steelRange: L.range, steelForce: L.steel, massHeavy: L.heavy });
+  CFG.cond.mass = L.mass; player.scale = L.scale;
+  if (announce) {
+    levelBanner(`Nível ${lv} · ${L.name}`, L.mut);
+    evo.flash = 1; smokePuff(); shockwave(player.body.pos, 10);
+  }
+}
+function checkLevel() {
+  let lv = 1;
+  LEVELS.forEach((L, i) => { if (evo.points >= L.need) lv = i + 1; });
+  if (lv > evo.level) applyLevel(lv, true);
+}
+
+// Essência: orbe que flutua onde o inimigo caiu e é atraído pelo núcleo
+const essMat = new THREE.SpriteMaterial({ map: dotTexture(), color: 0x6f9cff, transparent: true, depthWrite: false });
+function spawnEssence(at, instant) {
+  const s = new THREE.Sprite(essMat.clone()); s.position.copy(at); scene.add(s);
+  const L = new THREE.PointLight(0x7fa8ff, 25, 6, 2); s.add(L);
+  essences.push({ s, pos: at.clone(), vel: new V3(0, 2.5, 0), t: 0, home: !!instant });
+}
+function updateEssences(dt, core) {
+  for (let i = essences.length - 1; i >= 0; i--) {
+    const es = essences[i]; es.t += dt;
+    _e1.subVectors(core, es.pos); const d = _e1.length();
+    if (es.home || d < 9) { es.vel.addScaledVector(_e1.normalize(), (es.home ? 45 : 24) * dt); es.vel.multiplyScalar(Math.exp(-1.5 * dt)); }
+    else { es.vel.multiplyScalar(Math.exp(-3 * dt)); es.vel.y += Math.sin(es.t * 2) * 0.4 * dt; }
+    es.pos.addScaledVector(es.vel, dt);
+    es.s.position.copy(es.pos);
+    es.s.scale.setScalar(1.1 * (1 + 0.25 * Math.sin(es.t * 6)));
+    if (d < player.radius + 0.7) { absorbEssence(); scene.remove(es.s); essences.splice(i, 1); }
+  }
+}
+function absorbEssence() {
+  evo.points++; evo.kills++;
+  player.cohesion = Math.min(100, player.cohesion + 35);
+  evo.flash = 0.8;
+  toast(`Essência absorvida · +35 coesão · ${evo.points} pontos de evolução`);
+  checkLevel();
+}
+
+// Partículas de bruma derramadas no chão quando o jogador é atingido
+const SPILL = 240;
+const spP = new Float32Array(SPILL * 3), spA = new Float32Array(SPILL), spS = new Float32Array(SPILL);
+const spV = Array.from({ length: SPILL }, () => new V3()), spL = new Float32Array(SPILL), spG = new Float32Array(SPILL), spStuck = new Uint8Array(SPILL);
+let spHead = 0;
+const spGeo = new THREE.BufferGeometry();
+spGeo.setAttribute('position', new THREE.BufferAttribute(spP, 3));
+spGeo.setAttribute('aAlpha', new THREE.BufferAttribute(spA, 1));
+spGeo.setAttribute('aSize', new THREE.BufferAttribute(spS, 1));
+const spMat = trMat.clone(); spMat.uniforms = { uScale: smokeMat.uniforms.uScale, uColor: { value: new THREE.Color(0x22252d) } };
+const spill = new THREE.Points(spGeo, spMat); spill.frustumCulled = false; scene.add(spill);
+function spillMist(n) {
+  const c = player.body.pos;
+  for (let k = 0; k < n; k++) {
+    const i = spHead; spHead = (spHead + 1) % SPILL;
+    _tmp.randomDirection();
+    spP[i * 3] = c.x + _tmp.x * 0.3; spP[i * 3 + 1] = c.y + _tmp.y * 0.3; spP[i * 3 + 2] = c.z + _tmp.z * 0.3;
+    spV[i].set(_tmp.x * (3 + Math.random() * 4), 2 + Math.random() * 4, _tmp.z * (3 + Math.random() * 4));
+    spL[i] = 4 + Math.random() * 2; spG[i] = player.groundY + 0.04; spStuck[i] = 0;
+  }
+}
+function updateSpill(dt) {
+  for (let i = 0; i < SPILL; i++) {
+    if (spL[i] <= 0) { spA[i] = 0; continue; }
+    spL[i] -= dt;
+    if (!spStuck[i]) {
+      spV[i].y -= 22 * dt;
+      spP[i * 3] += spV[i].x * dt; spP[i * 3 + 1] += spV[i].y * dt; spP[i * 3 + 2] += spV[i].z * dt;
+      if (spP[i * 3 + 1] <= spG[i]) { spP[i * 3 + 1] = spG[i]; spStuck[i] = 1; }
+    }
+    spA[i] = Math.min(1, spL[i] / 2) * 0.55;
+    spS[i] = spStuck[i] ? 0.9 : 0.4;
+  }
+  spGeo.attributes.position.needsUpdate = spGeo.attributes.aAlpha.needsUpdate = spGeo.attributes.aSize.needsUpdate = true;
+}
+function damagePlayer(amount, from, knock) {
+  if (player.invuln > 0) return;
+  const b = player.body;
+  amount *= (player.mode === 'mist' ? 0.5 : 1) * (evo.level >= 3 ? 0.8 : 1);
+  player.cohesion = Math.max(0, player.cohesion - amount);
+  player.invuln = 0.6; hurtFx = 1;
+  spillMist(Math.round(10 + amount * 2.5));
+  _e1.subVectors(b.pos, from); _e1.y = 0; _e1.normalize();
+  b.vel.addScaledVector(_e1, knock * Math.min(2.5, 50 / b.mass)); b.vel.y += 3;
+  toast(`Atingido: −${Math.round(amount)} coesão`);
+  if (player.cohesion <= 0) { toast('Sua bruma se dispersou! De volta ao checkpoint'); respawn(); player.cohesion = 70; }
+}
+let hurtFx = 0;
+
+// Estilhaço de Aço (X, nível 2+): empurrão radial em todos os metais móveis próximos
+function steelShard() {
+  if (evo.level < 2) { toast('Estilhaço de Aço desbloqueia no nível 2'); return; }
+  if (evo.shardCd > 0) return;
+  if (player.cohesion < 12) { toast('Coesão insuficiente para o Estilhaço'); return; }
+  evo.shardCd = 2.5; player.cohesion -= 12;
+  const b = player.body, R = evo.level >= 3 ? 18 : 14, J0 = evo.level >= 3 ? 1300 : 900;
+  _e2.set(0, 0, 0); let n = 0;
+  for (const m of [...metals]) {
+    const tb = m.body; if (!tb || tb.isPlayer) continue;
+    _e1.subVectors(tb.pos, b.pos); const d = _e1.length();
+    if (d > R || d < 0.05) continue;
+    _e1.multiplyScalar(1 / d);
+    const J = J0 * Math.sqrt(1 - d / R); // impulso (N·s), cai com a distância
+    if (tb.ghost) { // lança na mão de um guarda: é arrancada
+      const owner = enemies.find((e) => e.weapon === tb);
+      if (owner) { dropWeapon(owner, _e4.copy(_e1).multiplyScalar(Math.min(25, J / tb.mass))); owner.disarmed = true; owner.stun = Math.max(owner.stun, 0.8); }
+    } else if (tb.enemy) {
+      const e = tb.enemy;
+      if (e.type === 'brute' && isFrontal(e, b.pos) && e.stun <= 0) { e.aware = 1.5; } // escudo segura
+      else { tb.vel.addScaledVector(_e1, J / tb.mass); e.offBal = 0.9; e.stun = Math.max(e.stun, 0.7); hurtEnemy(e, 8, 'estilhaço'); }
+    } else tb.vel.addScaledVector(_e1, J / tb.mass);
+    _e2.addScaledVector(_e1, -J); n++;
+  }
+  // reação total sobre o jogador (ancorado no chão quando condensado)
+  if (!(player.mode === 'cond' && simTime - player.lastGround < 0.1)) b.vel.addScaledVector(_e2, 1 / b.mass);
+  shockwave(b.pos, R); flashLines = 1;
+  toast(`Estilhaço de Aço: ${n} metais empurrados`);
+}
+let flashLines = 0;
+
+// Onda de choque (anel azul que se expande)
+const waves = [];
+function shockwave(at, R) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 64), new THREE.MeshBasicMaterial({ color: 0x4d9bff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.copy(at); scene.add(m);
+  waves.push({ m, t: 0, R });
+}
+function updateWaves(dt) {
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i]; w.t += dt;
+    const k = w.t / 0.45;
+    w.m.scale.setScalar(0.5 + k * w.R); w.m.material.opacity = 0.7 * (1 - k);
+    if (k >= 1) { scene.remove(w.m); waves.splice(i, 1); }
+  }
+}
+
+// Aura orbital (nível 2: sutil; nível 3: intensa)
+const AURA = 180;
+const auP = new Float32Array(AURA * 3);
+const auGeo = new THREE.BufferGeometry(); auGeo.setAttribute('position', new THREE.BufferAttribute(auP, 3));
+const aura = new THREE.Points(auGeo, new THREE.PointsMaterial({ map: dotTexture(), size: 0.22, color: 0x4f7fd6, transparent: true, opacity: 0, depthWrite: false }));
+aura.frustumCulled = false; scene.add(aura);
+const auData = Array.from({ length: AURA }, (_, i) => ({
+  ring: i % 3, ph: Math.random() * Math.PI * 2, spd: 1.2 + Math.random() * 1.5, r: 0.9 + Math.random() * 0.5, h: (Math.random() - 0.5) * 0.25,
+}));
+const auAxes = [new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, 0.2)), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.4, 0, -0.6)), new THREE.Quaternion().setFromEuler(new THREE.Euler(1.2, 0.4, 0))];
+function updateAura(dt, core) {
+  aura.material.opacity += (evo.aura * 0.85 - aura.material.opacity) * Math.min(1, 3 * dt);
+  aura.visible = aura.material.opacity > 0.01;
+  if (!aura.visible) return;
+  const now = performance.now() / 1000, R = player.radius * 2.2 + 0.4;
+  for (let i = 0; i < AURA; i++) {
+    const a = auData[i], ang = a.ph + now * a.spd * (evo.level >= 3 ? 1.6 : 1);
+    _tmp.set(Math.cos(ang) * R * a.r, a.h, Math.sin(ang) * R * a.r).applyQuaternion(auAxes[a.ring]).add(core);
+    auP[i * 3] = _tmp.x; auP[i * 3 + 1] = _tmp.y; auP[i * 3 + 2] = _tmp.z;
+  }
+  auGeo.attributes.position.needsUpdate = true;
+  aura.material.size = evo.level >= 3 ? 0.28 : 0.2;
+}
+
+// ---- inimigos no mapa ----
+function spawnEnemies() {
+  makeEnemy('guard', -12, 0, -6, [[-14, -6], [14, -6], [14, -4], [-14, -4]]);  // arena, centro
+  makeEnemy('guard', -18, 0, 9, [[-18, 9], [-8, -12]]);                      // arena, oeste
+  makeEnemy('brute', 22, 0, 13, [[22, 13], [22, -6]]);                       // arena, sob as torres
+  makeEnemy('guard', 11, 0, -50, [[11, -50], [26, -70], [12, -70]]);          // sala 1
+  makeEnemy('guard', 12, 0, -79.5, [[11, -79.5], [35, -79.5]]);               // borda do abismo
+  makeEnemy('brute', 30, 10, -131, [[30, -131], [14, -131]]);                 // sala 3, plataforma
+  makeEnemy('guard', 16, 10, -162, [[14, -162], [32, -162]]);                 // margem final
+}
+spawnEnemies();
+
+/* =====================================================================
    9. CÂMERA EM 3ª PESSOA
    ===================================================================== */
 function updateCamera(dt, core) {
@@ -1668,7 +2285,7 @@ function startPlay() {
   try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => toast('Mova o mouse para girar a câmera')); }
   catch { toast('Mova o mouse para girar a câmera'); }
 }
-function pause() { playing = false; mouse.left = mouse.right = false; releaseArm(0); releaseArm(1); overlay.classList.remove('hide'); document.getElementById('goBtn').textContent = 'Clique para continuar'; }
+function pause() { playing = false; mouse.left = mouse.right = false; gArms.length = 0; releaseAllArms(); overlay.classList.remove('hide'); document.getElementById('goBtn').textContent = 'Clique para continuar'; }
 document.addEventListener('pointerlockchange', () => {
   const was = locked; locked = document.pointerLockElement === renderer.domElement;
   if (was && !locked) pause();
@@ -1683,14 +2300,14 @@ addEventListener('mousedown', (e) => {
   if (!playing) return;
   if (e.button === 0 || e.button === 2) {
     const i = e.button === 0 ? 0 : 1;
-    if (clickWillGrab()) { mouse.mode[i] = 'arm'; shootArm(i); } else mouse.mode[i] = 'steel';
+    if (clickWillGrab()) { mouse.mode[i] = 'arm'; mouse.armIdx[i] = arms[i].state === 'idle' ? i : freeArm(false); if (mouse.armIdx[i] >= 0) shootArm(mouse.armIdx[i]); } else mouse.mode[i] = 'steel';
     if (i === 0) mouse.left = true; else mouse.right = true;
   }
   if (e.button === 1) { e.preventDefault(); toggleLock(); }
 });
 addEventListener('mouseup', (e) => {
-  if (e.button === 0) { mouse.left = false; if (mouse.mode[0] === 'arm') releaseArm(0); }
-  if (e.button === 2) { mouse.right = false; if (mouse.mode[1] === 'arm') releaseArm(1); }
+  if (e.button === 0) { mouse.left = false; if (mouse.mode[0] === 'arm' && mouse.armIdx[0] >= 0) releaseArm(mouse.armIdx[0]); }
+  if (e.button === 2) { mouse.right = false; if (mouse.mode[1] === 'arm' && mouse.armIdx[1] >= 0) releaseArm(mouse.armIdx[1]); }
 });
 addEventListener('wheel', (e) => {
   if (!playing) return;
@@ -1706,11 +2323,22 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') resetPuzzles();
     if (e.code === 'KeyC') { grabMode = !grabMode; toast(grabMode ? 'Modo braços: cliques sempre agarram' : 'Modo contextual: aço ao mirar metal'); }
     if (e.code === 'Escape' && playing && !locked) pause();
+    if (e.code === 'KeyX' && playing) steelShard();
+    if (e.code === 'KeyG' && playing) { // chicote: 1 braço extra (2 no nível 3) na direção da mira
+      for (let k = 0; k < (evo.level >= 3 ? 2 : 1); k++) {
+        const i = freeArm(true); if (i < 0) break;
+        shootArm(i); gArms.push(i);
+      }
+    }
   }
   keys[e.code] = true;
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; releaseArm(0); releaseArm(1); });
+addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'KeyG') { for (const i of gArms) releaseArm(i); gArms.length = 0; }
+});
+const gArms = [];
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; gArms.length = 0; releaseAllArms(); });
 
 /* =====================================================================
    11. HUD
@@ -1753,9 +2381,11 @@ function updateHUD() {
   const maxF = player.mode === 'mist' ? CFG.armMaxForceMist : CFG.armMaxForce;
   for (const a of arms) {
     const u = armUI[a.i];
+    u.el.classList.toggle('lock', a.i >= evo.arms);
+    if (a.i >= evo.arms) { u.label.textContent = `Braço ${a.i + 1} · nível ${a.i === 2 ? 2 : 3}`; u.bar.style.width = '0%'; continue; }
     const s = a.state === 'hold' ? (a.tension > 1 ? (a.tension / 1000).toFixed(2) + ' kN' : 'agarrado')
       : a.state === 'shoot' ? 'lançando' : a.state === 'retract' ? 'recolhendo' : 'livre';
-    u.label.textContent = (a.i ? 'Braço dir. · ' : 'Braço esq. · ') + s;
+    u.label.textContent = ['Braço esq. · ', 'Braço dir. · ', 'Braço 3 (G) · ', 'Braço 4 (G) · '][a.i] + s;
     u.bar.style.width = clamp(a.tension / maxF, 0, 1) * 100 + '%';
     u.el.classList.toggle('hold', a.state === 'hold');
   }
@@ -1764,9 +2394,29 @@ function updateHUD() {
   const cur = OBJ.find((o) => !o.ok);
   OBJ.forEach((o, i) => { objItems[i].className = o.ok ? 'done' : o === cur ? 'cur' : ''; });
   ui.timer.textContent = course.start < 0 ? '--:--' : fmtTime((course.end >= 0 ? course.end : simTime) - course.start);
+  // Etapa 3: evolução, cooldown do estilhaço, vinheta de dano
+  const L = LEVELS[evo.level - 1], N = LEVELS[evo.level];
+  ui.evoName.textContent = `Nível ${evo.level} · ${L.name}`;
+  ui.evoKills.textContent = `${evo.kills} ${evo.kills === 1 ? 'abate' : 'abates'}`;
+  ui.evoB.style.width = (N ? clamp((evo.points - L.need) / (N.need - L.need), 0, 1) : 1) * 100 + '%';
+  ui.evoNext.textContent = N ? `Próxima mutação (${N.name}): ${N.need - evo.points} ${N.need - evo.points === 1 ? 'essência' : 'essências'}` : 'Forma final alcançada';
+  evoItems.forEach((li, i) => li.classList.toggle('on', i < evo.level));
+  ui.shardV.textContent = evo.level < 2 ? 'bloqueado' : evo.shardCd > 0 ? evo.shardCd.toFixed(1) + ' s' : 'pronto';
+  ui.evo.classList.toggle('flash', evo.flash > 0.3);
+  ui.altCap.textContent = CFG.mistCeiling + ' m';
+  ui.hurt.style.opacity = hurtFx;
 }
-const armUI = [0, 1].map((i) => { const el = $('arm' + i); return { el, label: el.querySelector('span'), bar: el.querySelector('i') }; });
-Object.assign(ui, { armLen: $('armLenV'), mode: $('mode'), timer: $('timer') });
+function levelBanner(title, text) {
+  ui.lvTitle.textContent = title; ui.lvText.textContent = text;
+  ui.lvBanner.classList.add('on');
+  clearTimeout(levelBanner.t); levelBanner.t = setTimeout(() => ui.lvBanner.classList.remove('on'), 3800);
+}
+const armUI = [0, 1, 2, 3].map((i) => { const el = $('arm' + i); return { el, label: el.querySelector('span'), bar: el.querySelector('i') }; });
+Object.assign(ui, { armLen: $('armLenV'), mode: $('mode'), timer: $('timer'),
+  evo: $('evo'), evoName: $('evoName'), evoKills: $('evoKills'), evoB: $('evoB'), evoNext: $('evoNext'), shardV: $('shardV'),
+  altCap: $('altCap'), hurt: $('hurt'), lvBanner: $('lvBanner'), lvTitle: $('lvTitle'), lvText: $('lvText') });
+$('evoMut').innerHTML = LEVELS.map((L, i) => `<li>N${i + 1} · ${L.mut}</li>`).join('');
+const evoItems = [...$('evoMut').children];
 const objList = $('objList');
 objList.innerHTML = OBJ.map(() => '<li><b></b><span></span></li>').join('');
 const objItems = [...objList.children];
@@ -1799,10 +2449,15 @@ function frame(now) {
     while (acc >= CFG.dt && n < CFG.maxSubsteps) { physicsStep(CFG.dt); simTime += CFG.dt; acc -= CFG.dt; n++; }
     if (n === CFG.maxSubsteps) acc = 0;
     updateArms(dt);
+    updateEnemies(dt);
+    player.invuln -= dt; evo.shardCd = Math.max(0, evo.shardCd - dt);
     updateCourse(dt);
     willGrab = clickWillGrab();
     if (player.body.pos.y < -8) respawn(); // caiu num abismo: volta ao checkpoint
-    for (const b of bodies) if (!b.isPlayer && b.pos.y < -10) { b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0); }
+    for (const b of bodies) if (!b.isPlayer && !b.enemy && b.pos.y < -10) {
+      if (b.weapon) { b.ghost = true; b.vel.set(0, 0, 0); continue; } // lança perdida no abismo
+      b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0);
+    }
   }
   const alpha = acc / CFG.dt;
   const b = player.body;
@@ -1815,6 +2470,13 @@ function frame(now) {
   renderArms(renderCore);
   updateTrail(dt, renderCore, b.vel);
   updateCourseVisuals(dt);
+  renderEnemies(alpha, playing ? dt : 0);
+  if (playing) { updateEssences(dt, renderCore); updateSpill(dt); updateWaves(dt); }
+  updateAura(dt, renderCore);
+  hurtFx = Math.max(0, hurtFx - dt * 1.6); evo.flash = Math.max(0, evo.flash - dt);
+  flashLines = Math.max(0, flashLines - dt * 2.5);
+  if (evo.flash > 0) bodyMat.emissiveIntensity = Math.max(bodyMat.emissiveIntensity, evo.flash * 0.5);
+  lines.material.opacity = 1; if (flashLines > 0) lines.material.color.setScalar(1 + flashLines * 2); else lines.material.color.setScalar(1);
   // anel do teto
   capRing.position.set(renderCore.x, player.groundY + CFG.mistCeiling + player.radius, renderCore.z);
   const near = player.mode === 'mist' ? clamp(1 - Math.abs(player.altitude - CFG.mistCeiling) / 3, 0, 1) : 0;
@@ -1832,8 +2494,10 @@ addEventListener('resize', onResize); onResize();
 
 // Acesso de depuração pelo console: BRUMA.player, BRUMA.CFG…
 window.BRUMA = { player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
+  enemies, evo, essences, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
   shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; } };
+applyLevel(1, false);
 overlay.addEventListener('click', startPlay);
 document.getElementById('goBtn').textContent = 'Clique para entrar na bruma';
 requestAnimationFrame(frame);
