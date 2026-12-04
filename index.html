@@ -153,7 +153,21 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 #sndBtn .x{display:none}
 #sndBtn.off .x{display:inline}
 #sndBtn.off .w{display:none}
-@media(max-width:700px){.evo{display:none}#sndBtn{left:16px}.card h1{font-size:48px}#overlay,#summary{padding:16px}.keys{display:none}.ctl{grid-template-columns:1fr}.card h1{font-size:38px}.obj{width:220px;font-size:12px}}
+/* Etapa 5: bússola, brumas elementais */
+#compass{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:440px;text-align:center}
+#cmpStrip{position:relative;height:26px;overflow:hidden;border-radius:8px;background:var(--glass);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
+#cmpStrip span{position:absolute;left:0;top:4px;font-size:12px;white-space:nowrap;color:var(--dim)}
+#cmpStrip .card.main{color:var(--ink);font-weight:700}
+#cmpStrip .tower{color:#8ff0c2;font-weight:500}
+#cmpStrip .foe{width:7px;height:7px;top:10px;border-radius:50%;background:#ffb347}
+#cmpStrip .foe.alert{background:#ff5a4e}
+#cmpBiome{font-size:12px;color:#1b2230;margin-top:4px;text-shadow:0 1px 0 rgba(255,255,255,.6)}
+.mists{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
+.mists div{font-size:11px;text-align:center;padding:4px 2px;border-radius:6px;background:rgba(255,255,255,.06);color:var(--dim);white-space:nowrap}
+.mists div.own{color:var(--ink)}
+.mists div.on{background:rgba(77,163,255,.28);color:#fff}
+@media(max-width:700px){#compass{display:none}.evo{display:none}#sndBtn{left:16px}.card h1{font-size:48px}#overlay,#summary{padding:16px}.keys{display:none}.ctl{grid-template-columns:1fr}.card h1{font-size:38px}.obj{width:220px;font-size:12px}}
 </style>
 <script type="importmap">
 {"imports":{
@@ -166,13 +180,14 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 4 · Versão final</small></div>
+  <div class="brand">BRUMA<small>Etapa 5 · Mundo Aberto</small></div>
   <div class="panel evo" id="evo">
     <div class="row"><b id="evoName">Nível 1 · Bruma Jovem</b><span id="evoKills">0 abates</span></div>
     <div class="bar evob"><i id="evoB"></i></div>
     <div class="evonext" id="evoNext">Próxima mutação: 2 essências</div>
     <ul id="evoMut"></ul>
     <div class="row shard"><span>Estilhaço de Aço (X)</span><b id="shardV">bloqueado</b></div>
+    <div class="mists" id="mists"></div>
   </div>
   <div id="hurt"></div>
   <div id="lvBanner"><b id="lvTitle"></b><span id="lvText"></span></div>
@@ -220,6 +235,7 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
     <div><kbd>X</kbd><span>Estilhaço de Aço</span></div>
   </div>
   <div id="toast"></div>
+  <div id="compass"><div id="cmpStrip"></div><div id="cmpBiome"></div></div>
   <button id="sndBtn" title="Som (M)" aria-label="Som"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg><span>M</span></button>
   <div id="hints" class="panel"><small>Dica · <b id="hintTitle"></b></small><p id="hintText"></p></div>
   <div id="fall" class="panel"><b>Você caiu no abismo</b><p><kbd>R</kbd> reiniciar fase no último checkpoint · <span id="fallT"></span></p><small id="fallLv"></small></div>
@@ -314,7 +330,91 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /* =====================================================================
-   2. RENDERIZAÇÃO, CENA E LUZ
+   1b. GAME_CONFIG — dados puros (sem Three.js), espelháveis em um
+   ModuleScript do Roblox. CFG (física do jogador) fica exposto em
+   GAME_CONFIG.physics para não quebrar o código das etapas anteriores.
+   ===================================================================== */
+Object.assign(CFG, {
+  coyoteTime: 0.15,        // s: ainda pode saltar logo após sair da borda
+  phaseRate: 5,            // 1/s: velocidade da transição sólido ↔ disperso
+  slideCos: 0.8,           // normal.y abaixo disso (~37°) = encosta íngreme: o condensado desliza
+  slideMu: 0.08,
+  sleepRadius: 140,        // m: corpos além disso "dormem" (sem integração)
+});
+const GAME_CONFIG = {
+  physics: CFG,
+  camera: { springFreq: 13, damping: 1.0 }, // mola crítica para o alvo da câmera
+  world: {
+    size: 640, cell: 2,     // heightfield 321×321 (h interpolado bilinearmente)
+    seaLevel: -1.2,
+    // regiões fixas (o mundo procedural se molda ao redor delas)
+    plaza: { x0: -46, x1: 46, z0: -46, z1: 46, h: -0.15, blend: 30 },
+    tower: { x0: 4, x1: 42, z0: -176, z1: -44, h: -0.15, blend: 26, hole: [7.5, 38.5, -171, -45] },
+    biomes: {
+      plains:  { name: 'Planície das Brumas', mu: 1.0,  fog: 0xdfe5eb, element: 'cinzenta' },
+      canyon:  { name: 'Desfiladeiros de Pedra', mu: 1.1, fog: 0xe3dccf, element: 'ferrosa' },
+      coast:   { name: 'Costa e Oceano Profundo', mu: 0.9, fog: 0xd6e6ee, element: 'salina' },
+      volcano: { name: 'Caldeira Vulcânica', mu: 1.0,  fog: 0xcfc4be, element: 'ignea' },
+    },
+    volcanoCenter: [-232, 8], calderaR: 72,
+    geysers: { count: 9, radius: 2.4, height: 30, lift: 30, cycle: [4, 8], burst: 2.6 },
+  },
+  water: { drag: 1.6, playerLift: 1.6, mistIgnores: true, drownTime: 1.5 },
+  // Atributos elementais: cada essência absorvida vem do bioma do inimigo
+  elements: {
+    cinzenta: { key: 1, name: 'Bruma Cinzenta', color: 0x2a2e37, glow: 0x2f6fe0, steelMul: 1, swim: 1, geyserMul: 1, desc: 'equilibrada' },
+    ferrosa:  { key: 2, name: 'Bruma Ferrosa',  color: 0x3a3f4c, glow: 0x7fb2ff, steelMul: 1.25, swim: 1, geyserMul: 1, desc: '+25% força alomântica' },
+    salina:   { key: 3, name: 'Bruma Salina',   color: 0x1f4a5c, glow: 0x3fd0e0, steelMul: 1, swim: 2.2, geyserMul: 1, desc: 'nada e mergulha com facilidade' },
+    ignea:    { key: 4, name: 'Bruma Ígnea',    color: 0x4a2a22, glow: 0xff7a2f, steelMul: 1.05, swim: 1, geyserMul: 1.7, desc: 'gêiseres a lançam muito mais alto' },
+  },
+  enemies: {
+    guard: { name: 'Guarda Inquisidor', hp: 100, mass: 65, half: [0.38, 0.9, 0.38], mu: 0.9,
+      walk: 2.2, run: 4.8, range: 17, fov: 1.75, atkRange: 2.3, windup: 0.45, recover: 0.7, dmg: 20, knock: 9, buoy: 0.6 },
+    brute: { name: 'Bruto Blindado', hp: 220, mass: 160, half: [0.6, 1.1, 0.6], mu: 1.2,
+      walk: 1.6, run: 3.2, range: 14, fov: 1.9, atkRange: 2.6, windup: 0.75, recover: 0.9, dmg: 28, knock: 14, buoy: 0.4 },
+  },
+  evolution: {
+    levels: [
+      { name: 'Bruma Jovem', need: 0, arms: 2, armReach: 9, armForce: 2400, scale: 1, ceiling: 6, range: 32, steel: 1800, mass: 50, heavy: 140, tent: 4, tentReach: 1, aura: 0,
+        mut: '2 braços curtos · alcance alomântico 32 m · teto da bruma 6 m' },
+      { name: 'Espectro Denso', need: 2, arms: 3, armReach: 11.5, armForce: 3200, scale: 1.3, ceiling: 10, range: 32, steel: 1800, mass: 60, heavy: 140, tent: 6, tentReach: 1.3, aura: 0.35,
+        mut: 'Corpo 30% maior · 3 braços longos e fortes · teto 10 m · Estilhaço de Aço (X)' },
+      { name: 'Soberano das Brumas', need: 5, arms: 4, armReach: 14, armForce: 4200, scale: 1.5, ceiling: 10, range: 48, steel: 2100, mass: 70, heavy: 300, tent: 8, tentReach: 1.6, aura: 1,
+        mut: '4 braços massivos · linhas de aço até 48 m · massa extrema 300 kg (E: esmaga ao cair) · aura orbital' },
+    ],
+  },
+};
+
+/* =====================================================================
+   1c. GameState — tudo que um save (ou DataStore do Roblox) precisa.
+   Sem referências a malhas: serialize() devolve JSON simples.
+   ===================================================================== */
+class GameState {
+  constructor(seed) {
+    this.seed = seed;
+    this.evo = { level: 1, points: 0, kills: 0, shardCd: 0, arms: 2, tentCap: 4, tentReach: 1, aura: 0, flash: 0 };
+    this.stats = { falls: 0, dmg: 0, maxSpeed: 0, impulse: 0, absorbed: 0, start: -1, distance: 0 };
+    this.inventory = { essences: { cinzenta: 0, ferrosa: 0, salina: 0, ignea: 0 } };
+    this.mistType = 'cinzenta';
+    this.biome = 'plains';
+    this.visited = new Set();
+    this.quests = [];      // preenchido pela Torre de Testes e pela exploração
+    this.player = null;    // estado físico do jogador (definido na seção 6)
+  }
+  addEssence(type) { this.inventory.essences[type] = (this.inventory.essences[type] || 0) + 1; }
+  canEquip(type) { return type === 'cinzenta' || this.inventory.essences[type] > 0; }
+  serialize() {
+    return JSON.stringify({ seed: this.seed, evo: { level: this.evo.level, points: this.evo.points, kills: this.evo.kills },
+      inventory: this.inventory, mistType: this.mistType, visited: [...this.visited], stats: this.stats,
+      quests: this.quests.map((q) => ({ t: q.t, ok: !!q.ok })) });
+  }
+}
+const SEED = (() => { try { return Number(new URLSearchParams(location.search).get('seed')) || 20261204; } catch { return 20261204; } })();
+const STATE = new GameState(SEED);
+const ELEM = () => GAME_CONFIG.elements[STATE.mistType]; // atributos da bruma equipada
+
+/* =====================================================================
+   2. RENDERER — Three.js (cena, luz, céu). Camada visual separada da simulação
    ===================================================================== */
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -326,12 +426,12 @@ renderer.toneMappingExposure = 1.0;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xdfe5eb, 0.0075); // névoa exponencial suave
+scene.fog = new THREE.FogExp2(0xdfe5eb, 0.0058); // névoa exponencial (cor segue o bioma)
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 
 // Céu em gradiente (esfera invertida)
-scene.add(new THREE.Mesh(
+const sky = new THREE.Mesh( // acompanha a câmera (mundo de 640 m)
   new THREE.SphereGeometry(300, 32, 16),
   new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
@@ -339,9 +439,10 @@ scene.add(new THREE.Mesh(
     vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: 'uniform vec3 top; uniform vec3 bot; varying float h; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.05, 0.6, h)), 1.); }',
   })
-));
+);
+scene.add(sky);
 
-const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 600);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 650);
 scene.add(new THREE.HemisphereLight(0xffffff, 0xbdb6aa, 0.55));
 const sun = new THREE.DirectionalLight(0xfff3e2, 1.7);
 sun.position.set(28, 60, 22);
@@ -469,6 +570,7 @@ function addMetalBox(name, x, y, z, sx, sy, sz, mass, mu = 0.5) {
   const b = addBody({ shape: 'box', pos: new V3(x, y, z), half: new V3(sx / 2, sy / 2, sz / 2), mass, mu, mesh: m });
   b.metal = true;
   metals.push({ name, mass, body: b, mesh: m, mat: m.material, aim: new V3(), dist: 0, kind: 'Móvel' });
+  return b;
 }
 function addMetalSphere(name, x, y, z, r, mass) {
   const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), steelMat());
@@ -509,9 +611,8 @@ function buildArena() {
   addStatic(-13, H / 2, -45.5, 66, H, 1, PAL.wallN, { shadow: false });
   addStatic(36, H / 2, -45.5, 20, H, 1, PAL.wallN, { shadow: false });
   addStatic(23, 14, -45.5, 6, 16, 1, PAL.wallN, { shadow: false });
-  addStatic(0, H / 2, 45.5, 92, H, 1, PAL.wallS, { shadow: false });
-  addStatic(45.5, H / 2, 0, 1, H, 90, PAL.wallE, { shadow: false });
-  addStatic(-45.5, H / 2, 0, 1, H, 90, PAL.wallW, { shadow: false });
+  // Etapa 5: só a muralha norte (fachada da Torre) resta; as vigas ganham pilares
+  for (const x of [-46, 46]) for (const z of [-10, 10]) addStatic(x, 9, z, 1.6, 18, 1.6, PAL.stone);
 
   // Vigas de aço no alto (âncoras longas) + argolas penduradas
   addSteelPlate('Viga de Aço Norte', 0, 18, -10, 90, 0.6, 0.6);
@@ -535,9 +636,6 @@ function buildArena() {
   addSteelPlate('Placa de Parede', -12, 4, -44.88, 2.4, 2.4, 0.24);
   addSteelPlate('Placa de Parede', 6, 9, -44.88, 2.4, 2.4, 0.24);
   addSteelPlate('Placa de Parede', -2, 15, -44.88, 2.4, 2.4, 0.24);
-  addSteelPlate('Placa de Parede', 44.88, 6, -8, 0.24, 2.4, 2.4);
-  addSteelPlate('Placa de Parede', 44.88, 12, 12, 0.24, 2.4, 2.4);
-  addSteelPlate('Placa de Parede', -44.88, 5, 20, 0.24, 2.4, 2.4);
 
   // Torres de plataformas (leste)
   const tower = (x, top, z, s, color) => {
@@ -641,7 +739,7 @@ function resolve(A, B, n, depth) {
   // Atrito. Para o jogador no chão, o atrito é a TRAÇÃO: ele "agarra" o piso
   // e só desliza se a força externa (ex.: aço) superar μ·N — daí a ancoragem.
   _rv.subVectors(vB, A.vel);
-  if (A.traction && n.y < -0.5) _rv.add(A.traction); // jogador e inimigos "andam" pelo atrito
+  if (A.traction && n.y < -0.5 && !B.slide) _rv.add(A.traction); // na encosta íngreme não há tração // jogador e inimigos "andam" pelo atrito
   else if (A.isPlayer && player.climbing && Math.abs(n.y) < 0.5) _rv.y += CFG.climbSpeed; // garras na parede
   _t.copy(_rv).addScaledVector(n, -_rv.dot(n));
   const vt = _t.length();
@@ -674,8 +772,10 @@ function physicsStep(dt) {
   playerPreStep(dt); // controles + forças alomânticas + braços (lê os contatos do passo anterior)
   for (const H of hinges) stepHinge(H, dt);
   enemiesStep(dt); // Etapa 3: forças nos inimigos, lança na mão
+  geyserForces(dt); // Etapa 5: colunas de vapor
   for (const b of bodies) {
-    if (b.ghost) { b.force.set(0, 0, 0); continue; } // lança presa à mão: sem física própria
+    if (b.ghost || b.asleep) { b.force.set(0, 0, 0); continue; } // lança na mão / corpo dormindo (longe)
+    applyWater(b, dt); // empuxo + arrasto
     b.prev.copy(b.pos);
     const sp = b.vel.length();
     b.force.addScaledVector(b.vel, -b.drag * sp);           // arrasto quadrático
@@ -692,15 +792,18 @@ function physicsStep(dt) {
   for (let it = 0; it < 2; it++) {
     for (let i = 0; i < bodies.length; i++) {
       const A = bodies[i];
-      if (A.ghost) continue;
-      for (const S of statics) {
+      if (A.ghost || A.asleep) continue;
+      const rr = A.bound + 0.3, near = staticsNear(A.pos.x - rr, A.pos.z - rr, A.pos.x + rr, A.pos.z + rr); // grade espacial
+      for (let k = 0; k < near.length; k++) {
+        const S = near[k];
         if (S.grate && A.isPlayer && mistPass) continue; // a bruma flui pela grade
         if (far(A, S.center, S.half)) continue;
         collidePair(A, S);
       }
+      terrainCollide(A); // heightfield h(x,z)
       for (let j = i + 1; j < bodies.length; j++) {
         const B = bodies[j];
-        if (B.ghost || farBodies(A, B)) continue;
+        if (B.ghost || B.asleep || farBodies(A, B)) continue;
         collidePair(A, B);
       }
     }
@@ -713,11 +816,26 @@ const OPT_NONE = {}, OPT_DYN = { dynamic: true }, OPT_GRATE = { skipGrate: true 
 const hitInfo = { t: 0, point: new V3(), normal: new V3(), body: null, box: null };
 function raycast(o, d, maxT, opt = OPT_NONE) {
   let best = maxT, hb = null, hs = null;
-  for (const S of statics) {
-    if (opt.skipGrate && S.grate) continue;
-    const t = rayBox(o, d, S.center, S.half);
-    if (t < best) { best = t; hs = S; hb = null; }
+  const G = SGRID, st = ++G.stamp;
+  for (const S of G.moving) { S._st = st; if (opt.skipGrate && S.grate) continue; const t = rayBox(o, d, S.center, S.half); if (t < best) { best = t; hs = S; } }
+  // percorre só as células da grade cruzadas pelo raio (DDA 2D em xz)
+  let ix = sgi(o.x), iz = sgi(o.z);
+  const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, ax = Math.abs(d.x), az = Math.abs(d.z);
+  const dtx = ax > 1e-9 ? G.cell / ax : Infinity, dtz = az > 1e-9 ? G.cell / az : Infinity;
+  let tx = ax > 1e-9 ? (G.min + (ix + (sx > 0 ? 1 : 0)) * G.cell - o.x) / d.x : Infinity;
+  let tz = az > 1e-9 ? (G.min + (iz + (sz > 0 ? 1 : 0)) * G.cell - o.z) / d.z : Infinity;
+  for (let tc = 0, n = 0; tc <= best && n < 300; n++) {
+    const cell = G.cells[iz * G.n + ix];
+    for (let k = 0; k < cell.length; k++) {
+      const S = cell[k]; if (S._st === st) continue; S._st = st;
+      if (opt.skipGrate && S.grate) continue;
+      const t = rayBox(o, d, S.center, S.half); if (t < best) { best = t; hs = S; }
+    }
+    if (tx < tz) { tc = tx; tx += dtx; ix += sx; } else { tc = tz; tz += dtz; iz += sz; }
+    if (ix < 0 || iz < 0 || ix >= G.n || iz >= G.n) break;
   }
+  const tt = rayTerrain(o, d, best);
+  if (tt < best) { best = tt; hs = TERRAIN; }
   if (opt.dynamic) for (const b of bodies) {
     if (b.isPlayer || b.ghost) continue;
     const t = b.shape === 'sphere' ? raySphere(o, d, b.pos, b.r) : rayBox(o, d, b.pos, b.half);
@@ -728,6 +846,7 @@ function raycast(o, d, maxT, opt = OPT_NONE) {
   hitInfo.body = hb; hitInfo.box = hs;
   if (hb && hb.shape === 'sphere') hitInfo.normal.subVectors(hitInfo.point, hb.pos).normalize();
   else if (hb) boxNormal(hitInfo.point, hb.pos, hb.half, hitInfo.normal);
+  else if (hs === TERRAIN) terrainNormal(hitInfo.point.x, hitInfo.point.z, hitInfo.normal);
   else boxNormal(hitInfo.point, hs.center, hs.half, hitInfo.normal);
   return hitInfo;
 }
@@ -981,6 +1100,456 @@ function buildCourse() {
 }
 buildCourse();
 
+/* =====================================================================
+   5c. ETAPA 5 — WorldGenerator: mundo procedural DETERMINÍSTICO por seed
+   Só dados (números e registros simples): nada de Three.js aqui, para que
+   o mesmo algoritmo possa gerar Terrain/Parts no Roblox (Luau).
+   ===================================================================== */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Simplex 2D (Gustavson), permutação embaralhada pela seed
+const SX_F2 = 0.5 * (Math.sqrt(3) - 1), SX_G2 = (3 - Math.sqrt(3)) / 6;
+const SX_GRAD = new Float32Array([1, 1, -1, 1, 1, -1, -1, -1, 1, 0, -1, 0, 0, 1, 0, -1, 1, 0, -1, 0, 0, 1, 0, -1]);
+class Simplex2 {
+  constructor(rng) {
+    const p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = p[i]; p[i] = p[j]; p[j] = t; }
+    this.perm = new Uint8Array(512); this.pm12 = new Uint8Array(512);
+    for (let i = 0; i < 512; i++) { this.perm[i] = p[i & 255]; this.pm12[i] = this.perm[i] % 12; }
+  }
+  noise(xin, yin) {
+    const perm = this.perm, pm = this.pm12, G = SX_GRAD;
+    const s = (xin + yin) * SX_F2, i = Math.floor(xin + s), j = Math.floor(yin + s);
+    const t = (i + j) * SX_G2, x0 = xin - (i - t), y0 = yin - (j - t);
+    const i1 = x0 > y0 ? 1 : 0, j1 = 1 - i1;
+    const x1 = x0 - i1 + SX_G2, y1 = y0 - j1 + SX_G2, x2 = x0 - 1 + 2 * SX_G2, y2 = y0 - 1 + 2 * SX_G2;
+    const ii = i & 255, jj = j & 255;
+    let n = 0, a, g;
+    a = 0.5 - x0 * x0 - y0 * y0; if (a > 0) { a *= a; g = pm[ii + perm[jj]] * 2; n += a * a * (G[g] * x0 + G[g + 1] * y0); }
+    a = 0.5 - x1 * x1 - y1 * y1; if (a > 0) { a *= a; g = pm[ii + i1 + perm[jj + j1]] * 2; n += a * a * (G[g] * x1 + G[g + 1] * y1); }
+    a = 0.5 - x2 * x2 - y2 * y2; if (a > 0) { a *= a; g = pm[ii + 1 + perm[jj + 1]] * 2; n += a * a * (G[g] * x2 + G[g + 1] * y2); }
+    return 70 * n; // ~[-1, 1]
+  }
+}
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const BIOMES = ['plains', 'canyon', 'coast', 'volcano'];
+
+class WorldGenerator {
+  constructor(seed, cfg) {
+    this.seed = seed; this.cfg = cfg;
+    this.rng = mulberry32(seed);
+    this.n1 = new Simplex2(this.rng); this.n2 = new Simplex2(this.rng); this.n3 = new Simplex2(this.rng);
+    this.w = { plains: 0, canyon: 0, coast: 0, volcano: 0 };
+    this.N = cfg.size / cfg.cell; this.min = -cfg.size / 2;
+  }
+  fbm(n, x, z, oct) { let s = 0, a = 1, f = 1, norm = 0; for (let o = 0; o < oct; o++) { s += a * n.noise(x * f, z * f); norm += a; a *= 0.5; f *= 2; } return s / norm; }
+  // Pesos dos 4 biomas: centro = planície; norte = desfiladeiros; leste/sul = costa; oeste = caldeira
+  weights(x, z, out = this.w) {
+    const r = Math.hypot(x, z) + 28 * this.n2.noise(x / 95, z / 95);
+    const pw = 1 - smooth(105, 165, r);
+    const th = Math.atan2(x, -z) + 0.38 * this.n3.noise(x / 160, z / 160); // 0 = norte (−z)
+    const g = (c) => { const d = Math.atan2(Math.sin(th - c), Math.cos(th - c)); return Math.exp(-(d * d) / 0.36); };
+    const c = g(0), k = Math.max(g(Math.PI / 2), g(Math.PI)), v = g(-Math.PI / 2), s = c + k + v + 1e-6;
+    out.plains = pw; out.canyon = (1 - pw) * c / s; out.coast = (1 - pw) * k / s; out.volcano = (1 - pw) * v / s;
+    return out;
+  }
+  biomeAt(x, z) {
+    const w = this.weights(x, z); let best = 'plains';
+    for (const b of BIOMES) if (w[b] > w[best]) best = b;
+    return best;
+  }
+  heightNatural(x, z) {
+    const w = this.weights(x, z), C = this.cfg;
+    let h = 0;
+    if (w.plains > 1e-3) h += w.plains * (1.2 + 3.2 * this.fbm(this.n1, x / 120, z / 120, 4) + 2.5 * Math.max(0, this.n2.noise(x / 60, z / 60)));
+    if (w.canyon > 1e-3) { // linhas de zero do ruído = cânions estreitos entre platôs altos
+      const c = Math.abs(this.n1.noise(x / 85 + 40, z / 85 - 17));
+      h += w.canyon * (4 + 2 * this.fbm(this.n3, x / 30, z / 30, 2) + 34 * smooth(0.06, 0.3, c) * (0.75 + 0.25 * this.fbm(this.n2, x / 45, z / 45, 3)));
+    }
+    if (w.coast > 1e-3) {
+      const t = smooth(175, 285, Math.hypot(x, z)), lag = smooth(0.25, 0.65, this.n3.noise(x / 70 + 9, z / 70 + 3));
+      let hc = 1.6 + 1.5 * this.fbm(this.n1, x / 50, z / 50, 3) - 13 * t - 3.5 * lag * (1 - t);
+      hc += 4.5 * Math.max(0, this.n2.noise(x / 16, z / 16) - 0.45) * t; // recifes
+      h += w.coast * hc;
+    }
+    if (w.volcano > 1e-3) {
+      const rc = Math.hypot(x - C.volcanoCenter[0], z - C.volcanoCenter[1]), R = C.calderaR;
+      h += w.volcano * (3 + 4 * this.fbm(this.n1, x / 80, z / 80, 3) + 24 * Math.exp(-(((rc - R) / 24) ** 2)) - 4 * (1 - smooth(0, R, rc)));
+    }
+    return h;
+  }
+  rectDist(x, z, R) { return Math.hypot(Math.max(R.x0 - x, 0, x - R.x1), Math.max(R.z0 - z, 0, z - R.z1)); }
+  height(x, z) {
+    let h = this.heightNatural(x, z);
+    for (const R of [this.cfg.plaza, this.cfg.tower]) {
+      const k = 1 - smooth(0, R.blend, this.rectDist(x, z, R));
+      if (k > 0) h = h + (R.h - h) * k;
+    }
+    return h;
+  }
+  generateHeightfield() {
+    const n = this.N + 1, h = new Float32Array(n * n), biome = new Uint8Array(n * n), crack = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = this.min + i * this.cfg.cell, z = this.min + j * this.cfg.cell, k = j * n + i;
+      h[k] = this.height(x, z);
+      const w = this.weights(x, z);
+      let bi = 0; for (let b = 1; b < 4; b++) if (w[BIOMES[b]] > w[BIOMES[bi]]) bi = b;
+      biome[k] = bi;
+      crack[k] = w.volcano * smooth(0.07, 0.0, Math.abs(this.n3.noise(x / 13, z / 13))) * smooth(-2, 6, h[k]);
+    }
+    this.field = { n, cell: this.cfg.cell, min: this.min, h, biome, crack };
+    return this.field;
+  }
+  // h(x,z) bilinear sobre o heightfield (a mesma função usada pela física)
+  sample(x, z) {
+    const F = this.field, gx = clamp((x - F.min) / F.cell, 0, F.n - 1.001), gz = clamp((z - F.min) / F.cell, 0, F.n - 1.001);
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * F.n + i;
+    return (F.h[k] * (1 - fx) + F.h[k + 1] * fx) * (1 - fz) + (F.h[k + F.n] * (1 - fx) + F.h[k + F.n + 1] * fx) * fz;
+  }
+  slopeY(x, z) { const e = 2, dx = this.sample(x - e, z) - this.sample(x + e, z), dz = this.sample(x, z - e) - this.sample(x, z + e); return 2 * e / Math.hypot(dx, 2 * e, dz); }
+  reserved(x, z, m = 14) { return this.rectDist(x, z, this.cfg.plaza) < m || this.rectDist(x, z, this.cfg.tower) < m || Math.abs(x) > 300 || Math.abs(z) > 300; }
+  // Procura um ponto do bioma com inclinação aceitável (determinístico: usa a mesma rng)
+  pick(biome, minW, minNy, tries = 60, test = null) {
+    for (let t = 0; t < tries; t++) {
+      const x = (this.rng() - 0.5) * 600, z = (this.rng() - 0.5) * 600;
+      if (this.reserved(x, z) || this.weights(x, z)[biome] < minW || this.slopeY(x, z) < minNy) continue;
+      if (test && !test(x, z, this.sample(x, z))) continue;
+      return [x, z, this.sample(x, z)];
+    }
+    return null;
+  }
+  // Lista de feições: { kind, x, y, z, sx, sy, sz, ... } — y é o CENTRO da caixa
+  generateFeatures() {
+    const r = this.rng, F = { statics: [], dynamics: [], geysers: [], camps: [] }, S = F.statics;
+    const SEA = GAME_CONFIG.world.seaLevel;
+    const box = (kind, x, y, z, sx, sy, sz, extra) => S.push(Object.assign({ kind, x, y, z, sx, sy, sz }, extra));
+    const rock = (kind, x, z, s, hMul = 1, sink = 0.3) => { const g = this.sample(x, z), sy = s * hMul; box(kind, x, g + sy * (0.5 - sink), z, s * (0.8 + r() * 0.5), sy, s * (0.8 + r() * 0.5)); };
+    // ---------- Planície: rochas, ruínas e aço exposto ----------
+    for (let i = 0; i < 40; i++) { const p = this.pick('plains', 0.6, 0.85); if (p) rock('rock', p[0], p[1], 1.5 + r() * 2.5, 0.7); }
+    for (let i = 0; i < 14; i++) {
+      const p = this.pick('plains', 0.5, 0.9); if (!p) continue;
+      const [x, z] = p, g = p[2] - 0.3, a = r() < 0.5, type = Math.floor(r() * 3);
+      if (type === 0) { // colunata, algumas quebradas
+        for (let k = 0; k < 5; k++) { const cx = x + (a ? k * 3.2 : 0), cz = z + (a ? 0 : k * 3.2), hh = r() < 0.35 ? 1.5 + r() * 2 : 5 + r() * 2; box('ruin', cx, this.sample(cx, cz) - 0.3 + hh / 2, cz, 1.1, hh, 1.1); }
+      } else if (type === 1) { // arco com lintel de aço (âncora)
+        const w = 6; box('ruin', x - (a ? w / 2 : 0), g + 3, z - (a ? 0 : w / 2), 1.2, 6, 1.2); box('ruin', x + (a ? w / 2 : 0), g + 3, z + (a ? 0 : w / 2), 1.2, 6, 1.2);
+        box('steel', x, g + 6.3, z, a ? w + 1.2 : 1, 0.6, a ? 1 : w + 1.2, { metal: 'Lintel de Aço' });
+        box('ruin', x + (a ? 0 : 3), g + 1.2, z + (a ? 3 : 0), a ? 5 : 0.8, 2.4, a ? 0.8 : 5);
+      } else { // estrutura de aço exposta: viga longa sobre sapatas de pedra
+        const L = 10 + r() * 6, hh = 4 + r() * 4;
+        box('ruin', x - (a ? L / 2 : 0), g + hh / 2, z - (a ? 0 : L / 2), 1.4, hh, 1.4); box('ruin', x + (a ? L / 2 : 0), g + hh / 2, z + (a ? 0 : L / 2), 1.4, hh, 1.4);
+        box('steel', x, g + hh + 0.35, z, a ? L + 1 : 0.7, 0.7, a ? 0.7 : L + 1, { metal: 'Viga Exposta' });
+      }
+      for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const dx = x + (r() - 0.5) * 10, dz = z + (r() - 0.5) * 10, s = 0.6 + r() * 0.6; F.dynamics.push({ kind: 'debris', x: dx, y: this.sample(dx, dz) + s, z: dz, sx: s, sy: s * 0.7, sz: s * 1.3, mass: Math.round(15 + s * 30) }); }
+    }
+    // ---------- Desfiladeiros: blocos, arcos (cavernas) e veios de minério ----------
+    for (let i = 0; i < 70; i++) { const p = this.pick('canyon', 0.55, 0.7); if (p) rock('rock', p[0], p[1], 3 + r() * 5, 0.9); }
+    for (let i = 0; i < 7; i++) { // arcos de pedra sobre o fundo dos cânions = passagens cobertas
+      const p = this.pick('canyon', 0.7, 0.9, 120, (x, z, h) => h < 9); if (!p) continue;
+      const [x, z, g] = p, a = r() < 0.5, w = 9 + r() * 5, top = g + 9 + r() * 5;
+      box('rock', x - (a ? w / 2 : 0), (g + top) / 2 - 0.5, z - (a ? 0 : w / 2), 2.5, top - g + 1, 2.5);
+      box('rock', x + (a ? w / 2 : 0), (g + top) / 2 - 0.5, z + (a ? 0 : w / 2), 2.5, top - g + 1, 2.5);
+      box('rock', x, top + 1, z, a ? w + 4 : 6, 2.4, a ? 6 : w + 4);
+      box('steel', x, top - 0.25, z, a ? 1.4 : 1.4, 0.3, 1.4, { metal: 'Veio de Ferro' });
+    }
+    for (let i = 0; i < 45; i++) { // veios nas paredes íngremes
+      const p = this.pick('canyon', 0.5, 0.15, 80, (x, z) => this.slopeY(x, z) < 0.62); if (!p) continue;
+      box('steel', p[0], p[2] + 0.4, p[1], 1.3, 1.3, 1.3, { metal: 'Veio de Ferro' });
+    }
+    // ---------- Costa: recifes, pilares marinhos, píeres e plataformas flutuantes ----------
+    const wet = (x, z, h) => (x > 40 || z > 40) && h < SEA - 1.5;
+    for (let i = 0; i < 50; i++) { const p = this.pick('coast', 0.5, 0.5, 60, wet); if (p) { const s = 2 + r() * 3; box('reef', p[0], Math.min(p[2] + s * 0.4, SEA - 0.35 - s * 0.1), p[1], s, s, s * 0.9); } }
+    for (let i = 0; i < 10; i++) { const p = this.pick('coast', 0.7, 0.5, 60, (x, z, h) => wet(x, z, h) && h < SEA - 5); if (!p) continue; const hh = 10 + r() * 10, s = 4 + r() * 2; box('rock', p[0], p[2] + hh / 2 - 1, p[1], s, hh, s * 0.9); }
+    for (let i = 0; i < 12; i++) { const p = this.pick('coast', 0.6, 0.5, 60, (x, z, h) => wet(x, z, h) && h < SEA - 3); if (p) F.dynamics.push({ kind: 'platform', x: p[0], y: SEA + 0.1, z: p[1], sx: 5, sy: 0.5, sz: 5, mass: 300 }); }
+    for (let i = 0; i < 3; i++) { // píer: passarela de madeira saindo da areia
+      const p = this.pick('coast', 0.6, 0.9, 120, (x, z, h) => (x > 40 || z > 40) && h > SEA + 0.3 && h < SEA + 2.5); if (!p) continue;
+      const ang = Math.atan2(p[0], p[1]), dx = Math.sin(ang), dz = Math.cos(ang), y = SEA + 1.4; // aponta para fora (mar)
+      for (let k = 0; k < 6; k++) { const x = p[0] + dx * k * 4, z = p[1] + dz * k * 4; box('wood', x, y, z, 4, 0.3, 4); box('wood', x, (y + this.sample(x, z)) / 2 - 0.5, z, 0.4, Math.max(1, y - this.sample(x, z) + 1), 0.4); }
+    }
+    // ---------- Caldeira: colunas de basalto, gêiseres e forjas antigas ----------
+    for (let i = 0; i < 50; i++) { const p = this.pick('volcano', 0.6, 0.7); if (p) { const s = 1 + r() * 1.2; box('basalt', p[0], p[2] + (2 + r() * 7) / 2 - 0.4, p[1], s, 2 + r() * 7, s); S[S.length - 1].y = p[2] + S[S.length - 1].sy / 2 - 0.4; } }
+    const G = GAME_CONFIG.world.geysers;
+    for (let i = 0; i < G.count; i++) { const p = this.pick('volcano', 0.65, 0.88, 120); if (p) F.geysers.push({ x: p[0], y: p[2], z: p[1], phase: r() * 8, period: G.cycle[0] + r() * (G.cycle[1] - G.cycle[0]) }); }
+    for (let i = 0; i < 3; i++) {
+      const p = this.pick('volcano', 0.6, 0.93, 150); if (!p) continue;
+      const [x, z, g] = p;
+      box('ruin', x, g + 0.3, z, 9, 1.4, 9, { dark: true });
+      box('steel', x - 3.6, g + 4, z - 3.6, 0.8, 6, 0.8, { metal: 'Pilar da Forja' });
+      box('steel', x + 3.6, g + 4, z - 3.6, 0.8, 6, 0.8, { metal: 'Pilar da Forja' });
+      box('steel', x, g + 7.35, z - 3.6, 8.2, 0.7, 0.8, { metal: 'Viga da Forja' });
+      box('glow', x + 2.5, g + 1.6, z + 2.5, 2.4, 1.2, 2.4);
+      F.dynamics.push({ kind: 'anvil', x, y: g + 1.5, z, sx: 1.3, sy: 0.8, sz: 0.7, mass: 120 });
+    }
+    // ---------- Acampamentos de inimigos (um bioma cada) ----------
+    for (const [biome, type] of [['plains', 'guard'], ['plains', 'guard'], ['canyon', 'guard'], ['canyon', 'brute'], ['coast', 'guard'], ['volcano', 'guard'], ['volcano', 'brute']]) {
+      const p = this.pick(biome, 0.7, 0.95, 200, (x, z, h) => h > SEA + 0.5 && [[6, 0], [-6, 0], [0, 6], [0, -6]].every(([a, b]) => this.slopeY(x + a, z + b) > 0.9 && this.sample(x + a, z + b) > SEA + 0.4));
+      if (p) F.camps.push({ biome, type, x: p[0], y: p[2], z: p[1], wps: [[p[0] - 6, p[1] - 5], [p[0] + 6, p[1] - 5], [p[0] + 6, p[1] + 5], [p[0] - 6, p[1] + 5]] });
+    }
+    return F;
+  }
+}
+
+/* =====================================================================
+   5d. WorldBuilder — transforma os dados do gerador em colisão + malhas
+   ===================================================================== */
+const WCFG = GAME_CONFIG.world, SEA = WCFG.seaLevel, HOLE = WCFG.tower.hole;
+const WORLD = new WorldGenerator(SEED, WCFG);
+const FIELD = WORLD.generateHeightfield();
+const FEAT = WORLD.generateFeatures();
+let TERRAIN_MAXH = -1e9;
+for (let i = 0; i < FIELD.h.length; i++) TERRAIN_MAXH = Math.max(TERRAIN_MAXH, FIELD.h[i]);
+
+// ---- consultas rápidas usadas pela física ----
+const inHole = (x, z) => x > HOLE[0] && x < HOLE[1] && z > HOLE[2] && z < HOLE[3]; // interior da Torre
+const inTower = (x, z) => x > 6 && x < 40 && z > -173 && z < -44;
+function H(x, z) { // altura bilinear h(x,z)
+  if (inHole(x, z)) return -1e4;
+  const F = FIELD, n = F.n;
+  let gx = (x - F.min) / F.cell, gz = (z - F.min) / F.cell;
+  gx = gx < 0 ? 0 : gx > n - 1.001 ? n - 1.001 : gx; gz = gz < 0 ? 0 : gz > n - 1.001 ? n - 1.001 : gz;
+  const i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, k = j * n + i, h = F.h;
+  return (h[k] * (1 - fx) + h[k + 1] * fx) * (1 - fz) + (h[k + n] * (1 - fx) + h[k + n + 1] * fx) * fz;
+}
+function terrainNormal(x, z, out) {
+  const e = FIELD.cell * 0.5;
+  return out.set(H(x - e, z) - H(x + e, z), 2 * e, H(x, z - e) - H(x, z + e)).normalize();
+}
+const waterAt = (x, z) => (x > 40 || z > 40) && !inHole(x, z) && H(x, z) < SEA;
+function biomeIndexAt(x, z) {
+  const F = FIELD, i = clamp(Math.round((x - F.min) / F.cell), 0, F.n - 1), j = clamp(Math.round((z - F.min) / F.cell), 0, F.n - 1);
+  return F.biome[j * F.n + i];
+}
+
+// Corpo "estático" que representa o terreno no solver (atrito e deslize mudam por contato)
+const TERRAIN = { static: true, terrain: true, shape: 'terrain', center: new V3(), half: new V3(), invMass: 0, mu: 1, rest: 0.04, grate: false, metal: false, hinge: null, slide: false, mesh: null };
+const _tn = new V3(), _tc = new V3();
+function terrainCollide(A) {
+  const x = A.pos.x, z = A.pos.z;
+  if (inHole(x, z)) return;
+  let pen, h;
+  if (A.shape === 'sphere') {
+    h = H(x, z);
+    if (A.pos.y - A.r > h + 2.5 * A.r) return;
+    terrainNormal(x, z, _tn);
+    pen = A.r - (A.pos.y - h) * _tn.y; // distância do centro ao plano tangente
+  } else {
+    const hx = A.half.x, hy = A.half.y, hz = A.half.z, bot = A.pos.y - hy;
+    h = Math.max(H(x, z), H(x - hx, z - hz), H(x + hx, z - hz), H(x - hx, z + hz), H(x + hx, z + hz));
+    if (bot > h + 0.05) return;
+    terrainNormal(x, z, _tn);
+    pen = (h - bot) * Math.max(_tn.y, 0.35);
+  }
+  if (pen <= 0) return;
+  // encosta íngreme: o condensado (e quem anda por tração) escorrega
+  const steep = _tn.y < CFG.slideCos;
+  TERRAIN.slide = steep && !!A.traction;
+  TERRAIN.mu = TERRAIN.slide ? CFG.slideMu : GAME_CONFIG.world.biomes[BIOMES[biomeIndexAt(x, z)]].mu;
+  if (A.isPlayer && steep && _tn.y > 0.5 && player.mode === 'cond') player.lastSlide = simTime;
+  resolve(A, TERRAIN, _tc.copy(_tn).negate(), pen);
+}
+// Raio contra o heightfield: marcha adaptativa + bisseção
+function rayTerrain(o, d, maxT) {
+  if (d.x === 0 && d.z === 0) { // raio vertical: direto
+    const h = H(o.x, o.z), t = d.y < 0 ? o.y - h : Infinity;
+    return t >= 0 && t <= maxT ? t : Infinity;
+  }
+  let t0 = 0, diff0 = o.y - H(o.x, o.z);
+  if (diff0 < 0) return Infinity; // começou abaixo do chão (dentro da torre etc.)
+  while (t0 < maxT) {
+    if (d.y >= 0 && o.y + d.y * t0 > TERRAIN_MAXH) return Infinity;
+    const step = clamp(diff0 * 0.35, 0.6, 8), t1 = Math.min(maxT, t0 + step);
+    const diff1 = o.y + d.y * t1 - H(o.x + d.x * t1, o.z + d.z * t1);
+    if (diff1 < 0) {
+      let a = t0, b = t1;
+      for (let k = 0; k < 7; k++) { const m = (a + b) / 2; if (o.y + d.y * m - H(o.x + d.x * m, o.z + d.z * m) < 0) b = m; else a = m; }
+      return b;
+    }
+    t0 = t1; diff0 = diff1;
+  }
+  return Infinity;
+}
+
+// ---- grade espacial dos estáticos (broadphase de colisão e raycast) ----
+const SGRID = { cell: 8, min: -336, n: 84, cells: null, moving: [], stamp: 0 };
+const sgi = (v) => clamp(Math.floor((v - SGRID.min) / SGRID.cell), 0, SGRID.n - 1);
+function buildStaticGrid() {
+  const G = SGRID; G.cells = Array.from({ length: G.n * G.n }, () => []); G.moving.length = 0;
+  const mov = new Set(doors.map((d) => d.s));
+  for (const s of statics) {
+    if (s.hinge || mov.has(s)) { s.moving = true; G.moving.push(s); continue; }
+    for (let i = sgi(s.center.x - s.half.x); i <= sgi(s.center.x + s.half.x); i++)
+      for (let j = sgi(s.center.z - s.half.z); j <= sgi(s.center.z + s.half.z); j++) G.cells[j * G.n + i].push(s);
+  }
+}
+const _near = [];
+function staticsNear(x0, z0, x1, z1) {
+  const G = SGRID, st = ++G.stamp; _near.length = 0;
+  for (const s of G.moving) { s._st = st; _near.push(s); }
+  for (let i = sgi(x0); i <= sgi(x1); i++) for (let j = sgi(z0); j <= sgi(z1); j++)
+    for (const s of G.cells[j * G.n + i]) if (s._st !== st) { s._st = st; _near.push(s); }
+  return _near;
+}
+
+// ---- água: empuxo, arrasto, afogamento ----
+function applyWater(b, dt) {
+  if (b.ghost || (b.isPlayer && player.mode === 'mist')) return;
+  if (!waterAt(b.pos.x, b.pos.z)) { b.wet = 0; return; }
+  const hy = b.shape === 'sphere' ? b.r : b.half.y;
+  const f = clamp((SEA - (b.pos.y - hy)) / (2 * hy), 0, 1);
+  if (f <= 0) { b.wet = 0; return; }
+  if (!b.wet && b.vel.y < -3) sound.splash(-b.vel.y, b.pos);
+  b.wet = f;
+  // jogador: o empuxo usa o volume-base (compactar com E aumenta a densidade e afunda)
+  const lift = b.isPlayer ? CFG.cond.mass * GAME_CONFIG.water.playerLift * ELEM().swim ** 0.25 : b.mass * (b.buoy ?? 0.8);
+  b.force.y += lift * CFG.gravity * f;
+  const k = Math.exp(-GAME_CONFIG.water.drag * f * dt / (b.isPlayer ? ELEM().swim : 1));
+  b.vel.x *= k; b.vel.z *= k; b.vel.y *= Math.exp(-2.4 * f * dt);
+}
+
+// ---- gêiseres: colunas de vapor que empurram tudo para cima ----
+const geysers = FEAT.geysers.map((g) => ({ ...g, active: false, t: g.phase }));
+function geyserForces(dt) {
+  const G = GAME_CONFIG.world.geysers;
+  for (const g of geysers) {
+    if (!g.active) continue;
+    for (const b of bodies) {
+      if (b.asleep || b.ghost) continue;
+      const dx = b.pos.x - g.x, dz = b.pos.z - g.z, dy = b.pos.y - g.y;
+      if (dy < -1 || dy > G.height || dx * dx + dz * dz > G.radius * G.radius) continue;
+      const fall = 1 - dy / G.height, mul = b.isPlayer ? ELEM().geyserMul * (player.mode === 'mist' ? 1.5 : 1) : 1;
+      b.force.y += b.mass * (CFG.gravity * b.gScale + G.lift * fall * mul);
+    }
+  }
+}
+function updateGeysers(dt) {
+  const G = GAME_CONFIG.world.geysers;
+  for (const g of geysers) {
+    g.t += dt;
+    const was = g.active;
+    g.active = (g.t % g.period) < G.burst;
+    if (g.active && !was && g.mound) { sound.geyser(_tmp.set(g.x, g.y, g.z)); if (camera.position.distanceTo(_tmp) < 25) addTrauma(0.15); }
+  }
+}
+
+// ---- construção visual (malhas instanciadas = poucas draw calls) ----
+function buildTerrainMesh() {
+  const F = FIELD, n = F.n, cnt = n * n;
+  const pos = new Float32Array(cnt * 3), col = new Float32Array(cnt * 3), glow = new Float32Array(cnt);
+  const C = {
+    grass: new THREE.Color(0xa8b98c), grass2: new THREE.Color(0xc7cf9f), rock: new THREE.Color(0xb3aba0),
+    sand: new THREE.Color(0xd8b48e), sand2: new THREE.Color(0xe6cfa9), cliff: new THREE.Color(0xb88e6c),
+    beach: new THREE.Color(0xeadbb5), sea: new THREE.Color(0x86aaa3), deep: new THREE.Color(0x587b84),
+    ash: new THREE.Color(0x4a4440), ash2: new THREE.Color(0x645a52),
+  };
+  const c = new THREE.Color(), t = new THREE.Color(), w = { plains: 0, canyon: 0, coast: 0, volcano: 0 };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, x = F.min + i * F.cell, z = F.min + j * F.cell, h = F.h[k];
+    pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
+    const ny = WORLD.slopeY(x, z), steep = smooth(0.85, 0.6, ny), v = WORLD.n2.noise(x / 9, z / 9) * 0.5 + 0.5;
+    WORLD.weights(x, z, w);
+    c.setRGB(0, 0, 0);
+    t.copy(C.grass).lerp(C.grass2, v).lerp(C.rock, steep); c.r += t.r * w.plains; c.g += t.g * w.plains; c.b += t.b * w.plains;
+    t.copy(C.sand).lerp(C.sand2, 0.5 + 0.5 * Math.sin(h * 0.8)).lerp(C.cliff, steep * 0.7); c.r += t.r * w.canyon; c.g += t.g * w.canyon; c.b += t.b * w.canyon;
+    t.copy(C.beach).lerp(C.sea, smooth(SEA + 1.2, SEA - 1, h)).lerp(C.deep, smooth(SEA - 2, SEA - 12, h)); c.r += t.r * w.coast; c.g += t.g * w.coast; c.b += t.b * w.coast;
+    t.copy(C.ash).lerp(C.ash2, v * 0.8); c.r += t.r * w.volcano; c.g += t.g * w.volcano; c.b += t.b * w.volcano;
+    col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    glow[k] = F.crack[k];
+  }
+  const idx = new Uint32Array((n - 1) * (n - 1) * 6);
+  let q = 0;
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
+    idx[q++] = a; idx[q++] = d; idx[q++] = b; idx[q++] = b; idx[q++] = d; idx[q++] = e;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('glow', new THREE.BufferAttribute(glow, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, envMapIntensity: 0.3 });
+  m.onBeforeCompile = (sh) => { // buraco sob a Torre + rachaduras incandescentes da caldeira
+    sh.uniforms.uTime = { value: 0 }; m.userData.sh = sh;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec3 vWP;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGlow = glow; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vWP; uniform float uTime;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (vWP.x > ${HOLE[0].toFixed(1)} && vWP.x < ${HOLE[1].toFixed(1)} && vWP.z > ${HOLE[2].toFixed(1)} && vWP.z < ${HOLE[3].toFixed(1)}) discard;`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * vec3(1.0, 0.36, 0.08) * (1.6 + 0.5 * sin(uTime * 1.7 + vWP.x * 0.2));');
+  };
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.receiveShadow = true; mesh.castShadow = false; // sem auto-sombra: o buraco da torre não pode bloquear luz
+  scene.add(mesh);
+  return mesh;
+}
+function buildWater() {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x3f8fb0, transparent: true, opacity: 0.72, roughness: 0.06, metalness: 0.2, envMapIntensity: 1.2, depthWrite: false });
+  const add = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, SEA, (z0 + z1) / 2); m.renderOrder = 1; scene.add(m); };
+  add(40, 320, -320, 320); add(-320, 40, 40, 320); // em "L": só a costa leste/sul (nunca dentro da torre)
+  return mat;
+}
+const ROCK_GEO = (() => { // caixa facetada com cantos irregulares (cabe na AABB de colisão)
+  const g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2).toNonIndexed(), p = g.attributes.position, rr = mulberry32(SEED ^ 77);
+  const key = (x, y, z) => `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`, off = {};
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = key(x, y, z);
+    off[k] ??= 0.86 + rr() * 0.14; const s = (Math.abs(x) + Math.abs(y) + Math.abs(z) > 1.2) ? off[k] : 1;
+    p.setXYZ(i, x * s, y * s, z * s);
+  }
+  g.computeVertexNormals(); return g;
+})();
+function buildFeatures() {
+  const cats = {
+    rock: { geo: ROCK_GEO, mat: new THREE.MeshStandardMaterial({ roughness: 0.92, envMapIntensity: 0.3 }), cols: [0xb7aea1, 0xc9b79d, 0xa79c90], mu: 1 },
+    reef: { geo: ROCK_GEO, mat: new THREE.MeshStandardMaterial({ roughness: 0.9 }), cols: [0x7fa59a, 0x9a8f7e, 0xc98b7a], mu: 0.9 },
+    basalt: { geo: new THREE.CylinderGeometry(0.5, 0.5, 1, 6), mat: new THREE.MeshStandardMaterial({ roughness: 0.8 }), cols: [0x3d3836, 0x4b4440], mu: 1 },
+    ruin: { geo: new THREE.BoxGeometry(1, 1, 1), mat: new THREE.MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.3 }), cols: [0xe9e2d4, 0xd9d0bf, 0xcfc6b4], mu: 1 },
+    wood: { geo: new THREE.BoxGeometry(1, 1, 1), mat: new THREE.MeshStandardMaterial({ roughness: 0.85 }), cols: [0xb0865a, 0x9c7650], mu: 0.8 },
+    steel: { geo: new THREE.BoxGeometry(1, 1, 1), mat: new THREE.MeshStandardMaterial({ color: PAL.steel, metalness: 0.9, roughness: 0.3, emissive: 0x2f7dff, emissiveIntensity: 0.08 }), cols: null, mu: 0.6 },
+    glow: { geo: new THREE.BoxGeometry(1, 1, 1), mat: new THREE.MeshStandardMaterial({ color: 0x5a2a18, emissive: 0xff6a1f, emissiveIntensity: 2.2 }), cols: null, mu: 0.8 },
+  };
+  const list = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), rr = mulberry32(SEED ^ 99);
+  const proxy = { material: { emissiveIntensity: 0 } }; // âncoras instanciadas: brilho individual desativado
+  for (const f of FEAT.statics) {
+    const C = cats[f.kind];
+    const s = addStatic(f.x, f.y, f.z, f.sx, f.sy, f.sz, null, { invisible: true, mu: C.mu });
+    if (f.metal) addAnchor(f.metal, s, proxy);
+    (list[f.kind] ??= []).push(f);
+  }
+  for (const k in list) {
+    const C = cats[k], arr = list[k], im = new THREE.InstancedMesh(C.geo, C.mat, arr.length);
+    arr.forEach((f, i) => {
+      m4.compose(_tmp.set(f.x, f.y, f.z), q.identity(), _tmp2.set(f.sx, f.sy, f.sz));
+      im.setMatrixAt(i, m4);
+      if (C.cols) im.setColorAt(i, col.setHex(f.dark ? 0x4a4440 : C.cols[Math.floor(rr() * C.cols.length)]));
+    });
+    im.castShadow = k !== 'reef'; im.receiveShadow = true; scene.add(im);
+  }
+  // corpos dinâmicos do mundo
+  for (const d of FEAT.dynamics) {
+    if (d.kind === 'platform') { const b = addMetalBox('Plataforma Flutuante', d.x, d.y, d.z, d.sx, d.sy, d.sz, d.mass, 0.9); b.buoy = 2.6; b.drag = 0.2; }
+    else if (d.kind === 'anvil') addMetalBox('Bigorna Antiga', d.x, d.y, d.z, d.sx, d.sy, d.sz, d.mass, 0.8).buoy = 0.2;
+    else addMetalBox('Destroço de Aço', d.x, d.y, d.z, d.sx, d.sy, d.sz, d.mass, 0.6).buoy = 0.3;
+  }
+  // gêiseres: montes cônicos
+  const cone = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.9, 3.2, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0x5b4f47, roughness: 0.85 }), Math.max(1, geysers.length));
+  geysers.forEach((g, i) => { cone.setMatrixAt(i, m4.makeTranslation(g.x, g.y + 0.3, g.z)); g.mound = true; });
+  cone.count = geysers.length; cone.receiveShadow = true; scene.add(cone);
+  // limites do mundo (paredes invisíveis)
+  for (const [x, z, sx, sz] of [[0, -321, 660, 2], [0, 321, 660, 2], [-321, 0, 2, 660], [321, 0, 2, 660]]) addStatic(x, 40, z, sx, 140, sz, null, { invisible: true });
+}
+const terrainMesh = buildTerrainMesh();
+const waterMat = buildWater();
+buildFeatures();
+buildStaticGrid();
+
 // ---- Checkpoints, objetivos e cronômetro ----
 const CHECKPOINTS = [
   { name: 'Arena', pos: SPAWN.clone(), test: () => true },
@@ -995,8 +1564,10 @@ const OBJ = [
   { t: 'Desafio 1 · Transposição', d: 'Disperse (Shift) pela grade da cela e empurre o bloco de 60 kg até o botão gigante.', done: () => mainDoor.t > 0.95 },
   { t: 'Desafio 2 · Catapulta', d: 'Alterne puxar (dir.) e empurrar (esq.) nas vigas suspensas até a plataforma elevada.', done: () => cpIndex >= 3 },
   { t: 'Desafio 3 · Balança', d: 'Puxe a alavanca com um braço, arranque o contrapeso para o canal (condensado) e cruze a cauda disperso.', done: () => course.end >= 0 },
+  { t: 'Exploração · 4 biomas', d: '', dd: () => `Planície, Desfiladeiros (N), Costa (L/S) e Caldeira (O): ${STATE.visited.size}/4.`, done: () => STATE.visited.size >= 4 },
   { t: 'Evolução · Soberano das Brumas', d: 'Derrote inimigos e absorva 5 essências (2 para o nível 2).', done: () => evo.level >= 3 }
 ];
+STATE.quests = OBJ;
 const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function updateCourse(dt) {
   updateButtons();
@@ -1039,11 +1610,12 @@ const player = {
   traction: new V3(), groundN: new V3(0, 1, 0), wallN: new V3(), lastWallN: new V3(), wallContact: false,
   lastGround: -1, lastWall: -1, lastClimb: -9, mantled: false, climbing: false,
   jumpPressed: -9, burstCd: 0, altitude: 0, groundY: 0, massMode: 'base', blockedMsgT: 0,
-  wish: new V3(), tentCount: 0, tentDir: new V3(), scale: 1, invuln: 0,
+  wish: new V3(), tentCount: 0, tentDir: new V3(), scale: 1, invuln: 0, phase: 0, lastSlide: -9,
   steel: { power: 0, dir: 0, target: null, locked: false, aim: new V3(), F: 0, anchored: false, candidate: null },
 };
 pBody.traction = player.traction;
-const camState = { yaw: 0, pitch: -0.18, dist: 6.5, curDist: 6.5, target: new V3().copy(SPAWN), fov: 72 };
+const camState = { yaw: 0, pitch: -0.18, dist: 6.5, curDist: 6.5, target: new V3().copy(SPAWN), vel: new V3(), fov: 72 };
+STATE.player = player;
 
 function inputWish(out) {
   const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
@@ -1063,7 +1635,7 @@ function playerPreStep(dt) {
   const wish = inputWish(player.wish);
   const wl = wish.length();
 
-  b.gScale = cond ? CFG.cond.gScale : CFG.mist.gScale;
+  b.gScale = lerp(CFG.cond.gScale, CFG.mist.gScale, player.phase); // transição sólido ↔ disperso interpolada
   // Tração desejada no chão (usada pelo solver de atrito)
   player.traction.copy(wish).multiplyScalar(cond ? CFG.walkSpeed : CFG.walkSpeed * 0.6);
 
@@ -1099,7 +1671,7 @@ function playerPreStep(dt) {
   // Salto / impulso de bruma (com buffer de entrada)
   if (now - player.jumpPressed < 0.12) {
     if (cond) {
-      if (grounded) {
+      if (now - player.lastGround < CFG.coyoteTime) { // coyote time: salta logo após sair da borda
         b.vel.y = CFG.jumpSpeed; player.lastGround = -9; player.jumpPressed = -9; sound.jump(false);
       } else if (now - player.lastWall < 0.15 && player.tentCount > 0) {
         b.vel.copy(player.lastWallN).multiplyScalar(8.5); b.vel.y = 9.5;
@@ -1151,7 +1723,8 @@ function playerPreStep(dt) {
 
 // Troca de estado (frame) — dispersar é livre; condensar precisa de espaço
 function sphereFree(p, r) {
-  for (const S of statics) {
+  if (p.y - r < H(p.x, p.z) - 0.05) return false; // não condensa dentro do terreno
+  for (const S of staticsNear(p.x - r, p.z - r, p.x + r, p.z + r)) {
     if (Math.abs(p.x - S.center.x) > S.half.x + r || Math.abs(p.y - S.center.y) > S.half.y + r || Math.abs(p.z - S.center.z) > S.half.z + r) continue;
     if (sphereBox(p, r, S.center, S.half, contact) && contact.depth > 0.03) return false;
   }
@@ -1188,12 +1761,15 @@ function updateModeAndMass(dt) {
     if (keys.KeyE && player.cohesion > 1) { tgt = CFG.massHeavy; player.massMode = 'heavy'; }
     else if (keys.KeyQ && player.cohesion > 1) { tgt = CFG.massLight; player.massMode = 'light'; }
     player.mass += (tgt - player.mass) * Math.min(1, 5 * dt);
-    player.radius = CFG.cond.radius * player.scale * Math.cbrt(player.mass / CFG.cond.mass);
+    player.radius = lerp(CFG.cond.radius * player.scale * Math.cbrt(player.mass / CFG.cond.mass), CFG.mist.radius, player.phase);
   } else {
     player.mass += (CFG.mist.mass - player.mass) * Math.min(1, 10 * dt);
-    player.radius = CFG.mist.radius; player.massMode = 'mist';
+    player.radius = lerp(CFG.cond.radius * player.scale, CFG.mist.radius, player.phase); player.massMode = 'mist';
   }
   b.mass = player.mass; b.invMass = 1 / player.mass; b.r = player.radius; b.bound = player.radius;
+  // fase contínua 0 (sólido) → 1 (disperso): raio, atrito, arrasto e gravidade mudam juntos
+  player.phase += ((player.mode === 'mist' ? 1 : 0) - player.phase) * Math.min(1, CFG.phaseRate * dt);
+  b.mu = lerp(CFG.cond.mu, CFG.mist.mu, player.phase); b.drag = lerp(CFG.cond.drag, CFG.mist.drag, player.phase);
 
   // Coesão
   const c = CFG.coh;
@@ -1218,9 +1794,10 @@ function respawn() {
   toast(`Fase reiniciada: ${CHECKPOINTS[cpIndex].name} · Nível ${evo.level} preservado`);
   b.pos.copy(cp); b.prev.copy(cp); b.vel.set(0, 0, 0);
   player.cohesion = 100; player.steel.locked = false; player.steel.target = null;
+  camState.target.copy(cp); camState.vel.set(0, 0, 0);
   releaseAllArms();
   if (player.mode === 'mist') { player.mode = 'cond'; setMode('cond'); }
-  for (const o of bodies) if (!o.isPlayer && !o.enemy && !o.weapon && o.pos.y < -10) { o.pos.copy(o.home); o.prev.copy(o.home); o.vel.set(0, 0, 0); }
+  for (const o of bodies) if (!o.isPlayer && !o.enemy && !o.weapon && (o.pos.y < -45 || (o.pos.y < -10 && inTower(o.pos.x, o.pos.z)))) { o.pos.copy(o.home); o.prev.copy(o.home); o.vel.set(0, 0, 0); }
 }
 
 /* =====================================================================
@@ -1788,12 +2365,8 @@ function updateTrail(dt, core, vel) {
    dobradiças, caixas e entre si. A IA só escolhe uma velocidade desejada
    (tração, como o jogador); a física decide o resto.
    ===================================================================== */
-const EN = {
-  guard: { name: 'Guarda Inquisidor', hp: 100, mass: 65, half: new V3(0.38, 0.9, 0.38), mu: 0.9,
-    walk: 2.2, run: 4.8, range: 17, fov: 1.75, atkRange: 2.3, windup: 0.45, recover: 0.7, dmg: 20, knock: 9 },
-  brute: { name: 'Bruto Blindado', hp: 220, mass: 160, half: new V3(0.6, 1.1, 0.6), mu: 1.2,
-    walk: 1.6, run: 3.2, range: 14, fov: 1.9, atkRange: 2.6, windup: 0.75, recover: 0.9, dmg: 28, knock: 14 },
-};
+const EN = {}; // stats vêm de GAME_CONFIG.enemies (dados puros)
+for (const k in GAME_CONFIG.enemies) { const c = GAME_CONFIG.enemies[k]; EN[k] = { ...c, half: new V3(...c.half) }; }
 const enemies = [], essences = [];
 const DOWN = new V3(0, -1, 0);
 const _e1 = new V3(), _e2 = new V3(), _e3 = new V3(), _e4 = new V3(), _ep = new V3();
@@ -1809,7 +2382,7 @@ function iconTexture(ch, color) {
 const ICON_ALERT = iconTexture('!', '#e2463c'), ICON_SEARCH = iconTexture('?', '#f08a24');
 const STATE_COL = { patrol: 0xffc04d, search: 0xff8a3c, alert: 0xff3b30, attack: 0xff3b30, stun: 0x8fc4ff, dead: 0x222222 };
 
-function makeEnemy(type, x, groundY, z, wps) {
+function makeEnemy(type, x, groundY, z, wps, opts = {}) {
   const T = EN[type], H = T.half;
   const pos = new V3(x, groundY + H.y + 0.02, z);
   const group = new THREE.Group(); scene.add(group);
@@ -1849,10 +2422,11 @@ function makeEnemy(type, x, groundY, z, wps) {
   hpBg.visible = hpFill.visible = false; scene.add(hpBg, hpFill);
 
   const body = addBody({ shape: 'box', pos, half: H.clone(), mass: T.mass, mu: T.mu, rest: 0.05, drag: 0.02 });
-  body.metal = true; body.traction = new V3();
+  body.metal = true; body.traction = new V3(); body.buoy = T.buoy;
   const first = wps[0];
   const e = {
     type, T, body, group, torso, head, eye, cone, icon, hpBg, hpFill, legs, shield, armorMat,
+    tag: opts.tag || 'torre', element: opts.element || 'cinzenta', drown: 0,
     hp: T.hp, yaw: Math.atan2(first[0] - x, first[1] - z), state: 'patrol',
     wps: wps.map((w) => new V3(w[0], 0, w[1])), wp: 0, wait: 0, aware: 0, lastSeen: new V3(), lostT: 0,
     stun: 0, offBal: 0, atkT: 0, atkHit: false, thrust: 0, invT: 0, flash: 0, hpShow: 0, braced: false, seen: false,
@@ -1915,6 +2489,8 @@ function canSee(e, dist, toP) {
 // ---- navegação: sensores de parede e de borda (não cai sozinho em abismos) ----
 function pathClear(e, d) {
   const b = e.body, H = e.T.half;
+  _ep.copy(b.pos).addScaledVector(d, H.x + 0.7);
+  if (waterAt(_ep.x, _ep.z) && WORLD.sample(_ep.x, _ep.z) < SEA - 0.6) return false; // não entra no mar
   _e3.copy(b.pos); _e3.y -= H.y * 0.4;
   if (raycast(_e3, d, H.x + 1.1, OPT_NONE)) return false;  // parede à frente
   _ep.copy(b.pos).addScaledVector(d, H.x + 0.7);
@@ -1938,8 +2514,10 @@ function updateEnemies(dt) {
     if (e.removed) continue;
     const b = e.body, T = e.T;
     if (e.dead) { e.deadT += dt; if (e.deadT > 7) removeEnemy(e); continue; }
-    if (b.pos.y < -8) { killEnemy(e, 'queda'); continue; }
-    if (b.grounded) e.lastGround.copy(b.pos);
+    if (b.pos.y < -45 || (b.pos.y < -8 && inTower(b.pos.x, b.pos.z))) { killEnemy(e, 'queda'); continue; }
+    if (b.wet > 0.95) { e.drown += dt; if (e.drown > GAME_CONFIG.water.drownTime) { killEnemy(e, 'afogado'); continue; } } else e.drown = 0;
+    if (b.asleep) continue; // longe do jogador: IA pausada
+    if (b.grounded && !b.wet) e.lastGround.copy(b.pos);
     e.stun = Math.max(0, e.stun - dt); e.offBal -= dt; e.invT -= dt; e.flash -= dt; e.hpShow -= dt;
     e.thrust = Math.max(0, e.thrust - dt * 2.5);
     _e1.subVectors(P, b.pos); const dy = _e1.y; _e1.y = 0; const dist = _e1.length();
@@ -2084,10 +2662,10 @@ function killEnemy(e, src) {
   dropWeapon(e, e.body.vel);
   e.cone.visible = e.icon.visible = false;
   e.body.traction.set(0, 0, 0);
-  const fell = src === 'queda';
+  const fell = src === 'queda' || src === 'afogado';
   const at = fell ? _e3.copy(e.lastGround).setY(e.lastGround.y + 1.5) : _e3.copy(e.body.pos);
-  spawnEssence(at, src === 'chicote');
-  toast(`${e.T.name} derrotado` + (fell ? ' (queda)' : src === 'arremesso' ? ' (arremesso cinético)' : ''));
+  spawnEssence(at, src === 'chicote', e.element);
+  toast(`${e.T.name} derrotado` + (src === 'afogado' ? ' (afundou na armadura)' : fell ? ' (queda)' : src === 'arremesso' ? ' (arremesso cinético)' : ''));
   if (fell) removeEnemy(e);
 }
 function removeEnemy(e) {
@@ -2157,19 +2735,13 @@ function renderEnemies(alpha, dt) {
 /* =====================================================================
    8d. ETAPA 3 — ABSORÇÃO, DANO NO JOGADOR E ÁRVORE DE EVOLUÇÃO
    ===================================================================== */
-const LEVELS = [
-  { name: 'Bruma Jovem', need: 0, arms: 2, armReach: 9, armForce: 2400, scale: 1, ceiling: 6, range: 32, steel: 1800, mass: 50, heavy: 140, tent: 4, tentReach: 1, aura: 0,
-    mut: '2 braços curtos · alcance alomântico 32 m · teto da bruma 6 m' },
-  { name: 'Espectro Denso', need: 2, arms: 3, armReach: 11.5, armForce: 3200, scale: 1.3, ceiling: 10, range: 32, steel: 1800, mass: 60, heavy: 140, tent: 6, tentReach: 1.3, aura: 0.35,
-    mut: 'Corpo 30% maior · 3 braços longos e fortes · teto 10 m · Estilhaço de Aço (X)' },
-  { name: 'Soberano das Brumas', need: 5, arms: 4, armReach: 14, armForce: 4200, scale: 1.5, ceiling: 10, range: 48, steel: 2100, mass: 70, heavy: 300, tent: 8, tentReach: 1.6, aura: 1,
-    mut: '4 braços massivos · linhas de aço até 48 m · massa extrema 300 kg (E: esmaga ao cair) · aura orbital' },
-];
-const evo = { level: 1, points: 0, kills: 0, shardCd: 0, arms: 2, tentCap: 4, tentReach: 1, aura: 0, flash: 0 };
+const LEVELS = GAME_CONFIG.evolution.levels;
+const evo = STATE.evo;
 function applyLevel(lv, announce) {
   const L = LEVELS[lv - 1];
   evo.level = lv; evo.arms = L.arms; evo.tentCap = L.tent; evo.tentReach = L.tentReach; evo.aura = L.aura;
   Object.assign(CFG, { armReach: L.armReach, armMaxForce: L.armForce, mistCeiling: L.ceiling, steelRange: L.range, steelForce: L.steel, massHeavy: L.heavy });
+  CFG.steelForce *= ELEM().steelMul; // atributo elemental da bruma equipada
   CFG.cond.mass = L.mass; player.scale = L.scale;
   if (announce) {
     levelBanner(`Nível ${lv} · ${L.name}`, L.mut);
@@ -2186,11 +2758,11 @@ function checkLevel() {
 // Essência: orbe que flutua onde o inimigo caiu e é atraído pelo núcleo
 const ESS_LIGHTS = [0, 1, 2].map(() => { const L = new THREE.PointLight(0x7fa8ff, 0, 6, 2); scene.add(L); return L; });
 const essMat = new THREE.SpriteMaterial({ map: dotTexture(), color: 0x6f9cff, transparent: true, depthWrite: false });
-function spawnEssence(at, instant) {
+function spawnEssence(at, instant, type = 'cinzenta') {
   const s = new THREE.Sprite(essMat); s.position.copy(at); scene.add(s);
   let L = null;
   for (const l of ESS_LIGHTS) if (!l.userData.busy) { L = l; l.userData.busy = true; break; }
-  essences.push({ s, L, pos: at.clone(), vel: new V3(0, 2.5, 0), t: 0, home: !!instant });
+  essences.push({ s, L, type, pos: at.clone(), vel: new V3(0, 2.5, 0), t: 0, home: !!instant });
   hint('essence');
 }
 function updateEssences(dt, core) {
@@ -2204,18 +2776,20 @@ function updateEssences(dt, core) {
     if (es.L) { es.L.position.copy(es.pos); es.L.intensity = 25; }
     es.s.scale.setScalar(1.1 * (1 + 0.25 * Math.sin(es.t * 6)));
     if (d < player.radius + 0.7) {
-      absorbEssence(); scene.remove(es.s);
+      absorbEssence(es.type); scene.remove(es.s);
       if (es.L) { es.L.intensity = 0; es.L.userData.busy = false; }
       essences.splice(i, 1);
     }
   }
 }
-function absorbEssence() {
+function absorbEssence(type = 'cinzenta') {
+  STATE.addEssence(type);
+  if (type !== 'cinzenta') hint('element');
   evo.points++; evo.kills++; stats.absorbed++;
   sound.absorb();
   player.cohesion = Math.min(100, player.cohesion + 35);
   evo.flash = 0.8;
-  toast(`Essência absorvida · +35 coesão · ${evo.points} pontos de evolução`);
+  toast(`Essência ${GAME_CONFIG.elements[type].name.replace('Bruma ', '').toLowerCase()} absorvida · +35 coesão · ${evo.points} pontos`);
   checkLevel();
 }
 
@@ -2351,6 +2925,7 @@ function spawnEnemies() {
   makeEnemy('guard', 12, 0, -79.5, [[11, -79.5], [35, -79.5]]);               // borda do abismo
   makeEnemy('brute', 30, 10, -131, [[30, -131], [14, -131]]);                 // sala 3, plataforma
   makeEnemy('guard', 16, 10, -162, [[14, -162], [32, -162]]);                 // margem final
+  for (const c of FEAT.camps) makeEnemy(c.type, c.x, c.y + 0.3, c.z, c.wps, { tag: 'mundo', element: GAME_CONFIG.world.biomes[c.biome].element }); // acampamentos procedurais
 }
 spawnEnemies();
 
@@ -2708,7 +3283,7 @@ function applyShake(dt, t) {
   trauma = Math.max(0, trauma - dt * 1.5);
 }
 
-const stats = { falls: 0, dmg: 0, maxSpeed: 0, impulse: 0, absorbed: 0, start: -1 };
+const stats = STATE.stats;
 
 // Dicas: aparecem uma única vez, na primeira vez que o jogador encontra algo
 const HINTS = {
@@ -2776,7 +3351,9 @@ function showSummary() {
   const rows = [
     ['Tempo total', fmtTime(simTime - stats.start)],
     ['Percurso da torre', course.end >= 0 && course.start >= 0 ? fmtTime(course.end - course.start) : '—'],
-    ['Inimigos derrotados', `${enemies.filter((e) => e.dead).length} / ${enemies.length}`],
+    ['Guardiões da Torre', `${enemies.filter((e) => e.dead && e.tag === 'torre').length} / ${enemies.filter((e) => e.tag === 'torre').length}`],
+    ['Inimigos do mundo', `${enemies.filter((e) => e.dead && e.tag === 'mundo').length} / ${enemies.filter((e) => e.tag === 'mundo').length}`],
+    ['Biomas visitados', `${STATE.visited.size} / 4 · seed ${SEED}`],
     ['Forma final', `Nível ${evo.level} · ${lv.name}`],
     ['Essências absorvidas', String(stats.absorbed)],
     ['Impulso alomântico', (stats.impulse / 1000).toFixed(1) + ' kN·s'],
@@ -2789,14 +3366,212 @@ function showSummary() {
   sound.levelUp();
   if (document.pointerLockElement) document.exitPointerLock();
 }
+
+/* =====================================================================
+   8g. ETAPA 5 — PARTÍCULAS UNIFICADAS: um único THREE.InstancedMesh
+   (billboards) desenha fumaça, rastro, bruma derramada, aura, fluxo de
+   aço, partículas de ambiente por bioma e vapor dos gêiseres = 1 draw call.
+   Os subsistemas antigos só simulam; aqui eles são "empacotados".
+   ===================================================================== */
+const PMAX = 2400;
+const pGeo = new THREE.PlaneGeometry(1, 1);
+const P4 = new Float32Array(PMAX * 4), C4 = new Float32Array(PMAX * 4);
+const iPos = new THREE.InstancedBufferAttribute(P4, 4), iCol = new THREE.InstancedBufferAttribute(C4, 4);
+iPos.setUsage(THREE.DynamicDrawUsage); iCol.setUsage(THREE.DynamicDrawUsage);
+pGeo.setAttribute('iPos', iPos); pGeo.setAttribute('iCol', iCol);
+const PARTS = new THREE.InstancedMesh(pGeo, new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  vertexShader: `attribute vec4 iPos; attribute vec4 iCol; varying vec4 vC; varying vec2 vUv;
+    void main(){ vUv = uv; vC = iCol; vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0); mv.xy += position.xy * iPos.w; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec4 vC; varying vec2 vUv;
+    void main(){ float a = smoothstep(0.5, 0.0, length(vUv - 0.5)); a = a * a * vC.a; if (a < 0.003) discard; gl_FragColor = vec4(vC.rgb, a); }`,
+}), PMAX);
+PARTS.frustumCulled = false; PARTS.renderOrder = 2; scene.add(PARTS);
+scene.remove(smoke, trail, spill, aura, flow); // continuam simulando; o desenho é aqui
+let pN = 0;
+function pPush(x, y, z, size, r, g, b, a) {
+  if (pN >= PMAX || a < 0.004) return;
+  const i = pN * 4; P4[i] = x; P4[i + 1] = y; P4[i + 2] = z; P4[i + 3] = size; C4[i] = r; C4[i + 1] = g; C4[i + 2] = b; C4[i + 3] = a; pN++;
+}
+// Ambiente: ~500 partículas que "embrulham" ao redor da câmera; o tipo segue o bioma
+const AMB = 520, AMB_SPAN = 64;
+const ambBase = new Float32Array(AMB * 3).map(() => Math.random() * AMB_SPAN), ambSeed = new Float32Array(AMB).map(() => Math.random());
+const ambW = { plains: 1, canyon: 0, coast: 0, volcano: 0 };
+const AMB_TYPES = { // cor, alfa, tamanho, deriva (m/s)
+  plains: [0.96, 0.97, 1.0, 0.32, 0.09, 0.35, 0.05, 0.15], canyon: [0.86, 0.75, 0.6, 0.3, 0.12, 0.9, 0.02, 0.3],
+  coast: [0.9, 0.97, 1.0, 0.3, 0.1, 0.5, 0.15, -0.2], volcano: [1.0, 0.5, 0.18, 0.9, 0.07, 0.2, 1.3, 0.1],
+};
+// Vapor dos gêiseres
+const STEAM = 320, stP = new Float32Array(STEAM * 3), stV = new Float32Array(STEAM * 3), stL = new Float32Array(STEAM), stM = new Float32Array(STEAM).fill(1);
+let stHead = 0;
+function updateSteam(dt) {
+  for (const g of geysers) {
+    if (!g.active || Math.abs(g.x - camera.position.x) > 160 || Math.abs(g.z - camera.position.z) > 160) continue;
+    for (let k = 0; k < 2; k++) {
+      const i = stHead; stHead = (stHead + 1) % STEAM;
+      stP[i * 3] = g.x + (Math.random() - 0.5); stP[i * 3 + 1] = g.y + 0.8; stP[i * 3 + 2] = g.z + (Math.random() - 0.5);
+      stV[i * 3] = (Math.random() - 0.5) * 2.5; stV[i * 3 + 1] = 14 + Math.random() * 9; stV[i * 3 + 2] = (Math.random() - 0.5) * 2.5;
+      stL[i] = stM[i] = 1.4 + Math.random() * 0.9;
+    }
+  }
+  for (let i = 0; i < STEAM; i++) {
+    if (stL[i] <= 0) continue;
+    stL[i] -= dt; const j = i * 3;
+    stV[j + 1] *= Math.exp(-0.9 * dt);
+    stP[j] += stV[j] * dt; stP[j + 1] += stV[j + 1] * dt; stP[j + 2] += stV[j + 2] * dt;
+  }
+}
+// posição que dá a volta num cubo de 64 m centrado em ref (partículas sempre perto da câmera)
+function ambWrap(base, v, ref, t) { return ref + ((((base + v * t - ref) % AMB_SPAN) + AMB_SPAN) % AMB_SPAN) - AMB_SPAN / 2; }
+function flushParticles(now) {
+  pN = 0;
+  // fumaça do corpo
+  const su = smokeMat.uniforms.uSize.value, sa = smokeMat.uniforms.uAlpha.value;
+  for (let i = 0; i < SMOKE; i++) pPush(smokeP[i * 3], smokeP[i * 3 + 1], smokeP[i * 3 + 2], smokeS[i] * su, smokeC[i * 3], smokeC[i * 3 + 1], smokeC[i * 3 + 2], sa);
+  // rastro e bruma derramada
+  let c = trMat.uniforms.uColor.value;
+  for (let i = 0; i < TRAIL; i++) if (trA[i] > 0) pPush(trP[i * 3], trP[i * 3 + 1], trP[i * 3 + 2], trS[i], c.r, c.g, c.b, trA[i]);
+  c = spMat.uniforms.uColor.value;
+  for (let i = 0; i < SPILL; i++) if (spA[i] > 0) pPush(spP[i * 3], spP[i * 3 + 1], spP[i * 3 + 2], spS[i], c.r, c.g, c.b, spA[i]);
+  // aura orbital e fluxo da linha de aço
+  if (aura.visible) { c = aura.material.color; const s = aura.material.size * 0.8, a = aura.material.opacity; for (let i = 0; i < AURA; i++) pPush(auP[i * 3], auP[i * 3 + 1], auP[i * 3 + 2], s, c.r, c.g, c.b, a); }
+  if (flow.visible) { c = flow.material.color; const a = flow.material.opacity; for (let i = 0; i < FLOWN; i++) pPush(flowPos[i * 3], flowPos[i * 3 + 1], flowPos[i * 3 + 2], 0.16, c.r, c.g, c.b, a); }
+  // vapor
+  for (let i = 0; i < STEAM; i++) if (stL[i] > 0) { const f = stL[i] / stM[i]; pPush(stP[i * 3], stP[i * 3 + 1], stP[i * 3 + 2], 0.7 + 3.2 * (1 - f), 0.95, 0.95, 0.95, 0.42 * f * Math.min(1, (1 - f) * 8)); }
+  // ambiente do bioma
+  const cp = camera.position, t = now / 1000;
+  WORLD.weights(cp.x, cp.z, ambW);
+  const order = BIOMES;
+  for (let i = 0; i < AMB; i++) {
+    let u = ambSeed[i], type = 'plains';
+    for (const b of order) { if (u < ambW[b]) { type = b; break; } u -= ambW[b]; }
+    const T = AMB_TYPES[type], ember = type === 'volcano' && (i & 1);
+    const x = ambWrap(ambBase[i * 3], T[5] + Math.sin(i) * 0.2, cp.x, t);
+    const y = ambWrap(ambBase[i * 3 + 1], ember ? T[6] : type === 'volcano' ? -0.4 : T[6], cp.y, t);
+    const z = ambWrap(ambBase[i * 3 + 2], T[7] + Math.cos(i) * 0.2, cp.z, t);
+    const flick = 0.6 + 0.4 * Math.sin(t * 3 + i);
+    if (type === 'volcano' && !ember) pPush(x, y, z, 0.1, 0.42, 0.4, 0.38, 0.4);
+    else pPush(x, y, z, T[4], T[0], T[1], T[2], T[3] * flick);
+  }
+  PARTS.count = pN;
+  iPos.needsUpdate = true; iCol.needsUpdate = true;
+}
+
+/* =====================================================================
+   8h. ETAPA 5 — biomas, tipos de bruma (atributos elementais), bússola
+   ===================================================================== */
+const _fogTarget = new THREE.Color(0xdfe5eb);
+let biomeProbeT = 0;
+function updateBiome(dt) {
+  biomeProbeT -= dt;
+  if (biomeProbeT <= 0) {
+    biomeProbeT = 0.4;
+    const p = player.body.pos, b = inTower(p.x, p.z) ? 'plains' : WORLD.biomeAt(p.x, p.z);
+    if (b !== STATE.biome || !STATE.visited.has(b)) {
+      const B = GAME_CONFIG.world.biomes[b];
+      if (!STATE.visited.has(b)) { STATE.visited.add(b); if (STATE.visited.size > 1) { sound.ui(true); toast(`Novo bioma descoberto: ${B.name} (${STATE.visited.size}/4)`); } }
+      else toast(B.name);
+      STATE.biome = b;
+    }
+    if (player.body.wet && player.mode === 'cond') hint('water');
+    if (simTime - player.lastSlide < 0.2) hint('slide');
+    for (const g of geysers) if (Math.abs(g.x - p.x) < 25 && Math.abs(g.z - p.z) < 25) { hint('geyser'); break; }
+  }
+  // névoa e céu acompanham os pesos dos biomas (transição contínua)
+  const w = WORLD.weights(player.body.pos.x, player.body.pos.z, ambW);
+  _fogTarget.setRGB(0, 0, 0);
+  for (const b of BIOMES) { _tmpC.setHex(GAME_CONFIG.world.biomes[b].fog); _fogTarget.r += _tmpC.r * w[b]; _fogTarget.g += _tmpC.g * w[b]; _fogTarget.b += _tmpC.b * w[b]; }
+  scene.fog.color.lerp(_fogTarget, Math.min(1, dt * 0.8));
+  sky.material.uniforms.bot.value.copy(scene.fog.color);
+}
+const _tmpC = new THREE.Color();
+function applyMistLook() {
+  const E = ELEM();
+  bodyMat.color.setHex(E.color); bodyMat.emissive.setHex(E.glow);
+  tentMat.color.setHex(E.color); armMat.color.setHex(E.color); armMat.emissive.setHex(E.glow);
+}
+function equipMist(type) {
+  if (!STATE.canEquip(type)) { toast(`${GAME_CONFIG.elements[type].name}: absorva uma essência desse bioma primeiro`); return; }
+  if (STATE.mistType === type) return;
+  STATE.mistType = type; applyLevel(evo.level, false); applyMistLook();
+  const E = ELEM(); toast(`${E.name} equipada · ${E.desc}`); sound.ui(true); smokePuff();
+}
+
+// Bússola: pontos cardeais, a Torre e os inimigos vivos mais próximos
+const CMP_W = 440, CMP_FOV = Math.PI * 0.9;
+const cmp = { el: null, items: [] };
+function buildCompass() {
+  cmp.el = document.getElementById('cmpStrip');
+  const mk = (txt, cls) => { const s = document.createElement('span'); s.className = cls; s.textContent = txt; cmp.el.appendChild(s); return s; };
+  cmp.cards = [['N', 0], ['NE', -Math.PI / 4], ['L', -Math.PI / 2], ['SE', -3 * Math.PI / 4], ['S', Math.PI], ['SO', 3 * Math.PI / 4], ['O', Math.PI / 2], ['NO', Math.PI / 4]]
+    .map(([t, b]) => ({ s: mk(t, t.length === 1 ? 'card main' : 'card'), b }));
+  cmp.tower = mk('◆ Torre', 'mk tower');
+  cmp.dots = Array.from({ length: 10 }, () => mk('', 'mk foe'));
+}
+const bearing = (dx, dz) => Math.atan2(-dx, -dz);
+function placeCmp(s, b, extra = '') {
+  const rel = Math.atan2(Math.sin(b - camState.yaw), Math.cos(b - camState.yaw));
+  if (Math.abs(rel) > CMP_FOV / 2) { s.style.display = 'none'; return; }
+  s.style.display = ''; s.style.transform = `translateX(${(CMP_W / 2 - rel / CMP_FOV * CMP_W).toFixed(1)}px) translateX(-50%)${extra}`;
+}
+const _foes = [];
+function updateCompass() {
+  if (!cmp.el) buildCompass();
+  for (const c of cmp.cards) placeCmp(c.s, c.b);
+  const p = player.body.pos;
+  placeCmp(cmp.tower, bearing(23 - p.x, -108 - p.z));
+  cmp.tower.textContent = inTower(p.x, p.z) ? '◆ Torre' : `◆ Torre ${Math.round(Math.hypot(23 - p.x, -108 - p.z))} m`;
+  _foes.length = 0;
+  for (const e of enemies) if (!e.dead) { const d = Math.hypot(e.body.pos.x - p.x, e.body.pos.z - p.z); if (d < 220) _foes.push(e), e._cd = d; }
+  _foes.sort((a, b) => a._cd - b._cd);
+  cmp.dots.forEach((s, i) => {
+    const e = _foes[i];
+    if (!e) { s.style.display = 'none'; return; }
+    placeCmp(s, bearing(e.body.pos.x - p.x, e.body.pos.z - p.z));
+    s.classList.toggle('alert', e.state === 'alert' || e.state === 'attack');
+    s.style.opacity = (1 - e._cd / 260).toFixed(2);
+  });
+  ui.cmpBiome.textContent = GAME_CONFIG.world.biomes[STATE.biome].name + ` · ${STATE.visited.size}/4 biomas`;
+}
+
+// ---- sons novos (mesmo motor procedural) ----
+SoundEngine.prototype.splash = function (speed, pos) {
+  if (!this.canPlay('splash', 0.12)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos), I = clamp(speed / 14, 0.15, 1);
+  const f = this.burst(out, t, 0.35 + 0.3 * I, 0.5 * I + 0.15, 'lowpass', 2400, 0.8); f.frequency.exponentialRampToValueAtTime(400, t + 0.35);
+  for (let k = 0; k < 4; k++) this.tone(out, t + 0.05 + k * 0.05 + Math.random() * 0.04, 'sine', 500 + Math.random() * 500, 1400 + Math.random() * 600, 0.06 * I, 0.004, 0.06); // bolhas
+};
+SoundEngine.prototype.geyser = function (pos) {
+  if (!this.canPlay('geyser', 0.4)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  const f = this.burst(out, t, 2.4, 0.5, 'bandpass', 900, 0.7, this.pink); f.frequency.linearRampToValueAtTime(2600, t + 0.6);
+  this.tone(out, t, 'sine', 60, 40, 0.35, 0.05, 1.2);
+};
+
+Object.assign(HINTS, {
+  world: ['Mundo aberto', 'A Torre fica ao norte do Pátio. Planície no centro, Desfiladeiros ao norte, Costa a leste/sul e a Caldeira a oeste — siga a bússola.'],
+  water: ['Água', 'Condensado você flutua; segure <kbd>E</kbd> para ficar denso e mergulhar nos recifes. Armaduras afundam: empurre guardas para o mar.'],
+  slide: ['Encosta íngreme', 'Condensado, você escorrega em encostas fortes. Salte, disperse (<kbd>Shift</kbd>) ou escale com os tentáculos.'],
+  geyser: ['Gêiser', 'As colunas de vapor lançam tudo para cima — disperso, você sobe muito mais.'],
+  element: ['Nova bruma', 'Essências de biomas dão atributos: <kbd>1</kbd> Cinzenta · <kbd>2</kbd> Ferrosa · <kbd>3</kbd> Salina · <kbd>4</kbd> Ígnea.'],
+});
+function updateSleep() {
+  const p = player.body.pos, R2 = CFG.sleepRadius * CFG.sleepRadius;
+  for (const b of bodies) b.asleep = !b.isPlayer && b.pos.distanceToSquared(p) > R2;
+}
 /* =====================================================================
    9. CÂMERA EM 3ª PESSOA
    ===================================================================== */
-const _camE = new THREE.Euler(0, 0, 0, 'YXZ');
+const _camE = new THREE.Euler(0, 0, 0, 'YXZ'), _camA = new V3();
 function updateCamera(dt, core) {
   const b = player.body;
   _tmp.copy(core); _tmp.y += 1.15;
-  camState.target.lerp(_tmp, 1 - Math.exp(-16 * dt));
+  // mola-amortecedor (crítica): segue o núcleo sem tranco, em 2 subpassos estáveis
+  const w = GAME_CONFIG.camera.springFreq, z2 = 2 * GAME_CONFIG.camera.damping * w, hdt = dt / 2;
+  for (let k = 0; k < 2; k++) {
+    _camA.subVectors(_tmp, camState.target).multiplyScalar(w * w).addScaledVector(camState.vel, -z2);
+    camState.vel.addScaledVector(_camA, hdt); camState.target.addScaledVector(camState.vel, hdt);
+  }
   const cp = Math.cos(camState.pitch);
   camFwd.set(-Math.sin(camState.yaw) * cp, Math.sin(camState.pitch), -Math.cos(camState.yaw) * cp);
   const want = lerp(6.2, 7.6, mistT) + (player.radius - CFG.cond.radius) * 3;
@@ -2806,6 +3581,7 @@ function updateCamera(dt, core) {
   const lim = h ? Math.max(0.6, h.t - 0.3) : want;
   camState.curDist = lim < camState.curDist ? lim : Math.min(lim, camState.curDist + 8 * dt);
   camera.position.copy(camState.target).addScaledVector(camFwd, -camState.curDist);
+  const gh = H(camera.position.x, camera.position.z) + 0.35; if (camera.position.y < gh) camera.position.y = gh; // nunca sob o terreno
   camera.quaternion.setFromEuler(_camE.set(camState.pitch, camState.yaw, 0, 'YXZ'));
   // FOV dinâmico: abre com a velocidade, principalmente no ar
   const sp = b.vel.length(), air = simTime - player.lastGround > 0.15;
@@ -2821,7 +3597,7 @@ let playing = false, locked = false;
 const overlay = document.getElementById('overlay');
 function startPlay() {
   sound.init(); sound.setVolume(sound.vol);
-  if (!started) { started = true; stats.start = simTime; document.body.classList.remove('title'); hint('move'); respawnQuiet(); }
+  if (!started) { started = true; stats.start = simTime; document.body.classList.remove('title'); hint('move'); hint('world'); respawnQuiet(); STATE.visited.add('plains'); }
   summaryOpen = false; ui.summary.classList.remove('on'); document.body.classList.remove('summary');
   document.body.classList.remove('paused');
   playing = true; overlay.classList.add('hide');
@@ -2836,7 +3612,7 @@ function pause() {
   if (summaryOpen) { playing = false; return; }
   document.body.classList.add('paused');
   $('ovKicker').textContent = 'Pausado'; $('ovTitle').textContent = 'Bruma';
-  $('ovSub').textContent = `Nível ${evo.level} · ${LEVELS[evo.level - 1].name} · ${evo.kills} abates · ${CHECKPOINTS[cpIndex].name}`;
+  $('ovSub').textContent = `Nível ${evo.level} · ${LEVELS[evo.level - 1].name} · ${evo.kills} abates · ${GAME_CONFIG.world.biomes[STATE.biome].name} · seed ${SEED}`;
   playing = false; mouse.left = mouse.right = false; gArms.length = 0; releaseAllArms(); overlay.classList.remove('hide'); document.getElementById('goBtn').textContent = 'Continuar'; }
 document.addEventListener('pointerlockchange', () => {
   const was = locked; locked = document.pointerLockElement === renderer.domElement;
@@ -2877,6 +3653,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && playing && !locked) pause();
     if (e.code === 'KeyX' && playing) steelShard();
     if (e.code === 'KeyM') setMuted(sound.toggleMute());
+    if (playing && /^Digit[1-4]$/.test(e.code)) equipMist(Object.keys(GAME_CONFIG.elements)[+e.code.slice(5) - 1]);
     if (e.code === 'KeyG' && playing) { // chicote: 1 braço extra (2 no nível 3) na direção da mira
       for (let k = 0; k < (evo.level >= 3 ? 2 : 1); k++) {
         const i = freeArm(true); if (i < 0) break;
@@ -2958,6 +3735,11 @@ function updateHUD() {
   ui.evo.classList.toggle('flash', evo.flash > 0.3);
   ui.altCap.textContent = CFG.mistCeiling + ' m';
   ui.hurt.style.opacity = hurtFx;
+  if (simTime - player.lastSlide < 0.15 && player.mode === 'cond') ui.stateV.textContent = 'Deslizando';
+  else if (player.body.wet && player.mode === 'cond') ui.stateV.textContent = 'Na água';
+  mistItems.forEach((el) => { const k = el.dataset.k, n = STATE.inventory.essences[k]; el.classList.toggle('own', STATE.canEquip(k)); el.classList.toggle('on', STATE.mistType === k); el.title = `${n} essência(s)`; });
+  OBJ.forEach((o, i) => { if (o.dd) objItems[i].querySelector('span').textContent = o.dd(); });
+  if (started) updateCompass();
 }
 function levelBanner(title, text) {
   ui.lvTitle.textContent = title; ui.lvText.textContent = text;
@@ -2969,7 +3751,9 @@ Object.assign(ui, { armLen: $('armLenV'), mode: $('mode'), timer: $('timer'),
   evo: $('evo'), evoName: $('evoName'), evoKills: $('evoKills'), evoB: $('evoB'), evoNext: $('evoNext'), shardV: $('shardV'),
   altCap: $('altCap'), hurt: $('hurt'), lvBanner: $('lvBanner'), lvTitle: $('lvTitle'), lvText: $('lvText'),
   hints: $('hints'), hintTitle: $('hintTitle'), hintText: $('hintText'), fall: $('fall'), fallT: $('fallT'), fallLv: $('fallLv'),
-  summary: $('summary'), sumLead: $('sumLead'), sumGrid: $('sumGrid'), snd: $('sndBtn') });
+  summary: $('summary'), sumLead: $('sumLead'), sumGrid: $('sumGrid'), snd: $('sndBtn'), cmpBiome: $('cmpBiome'), mists: $('mists') });
+ui.mists.innerHTML = Object.entries(GAME_CONFIG.elements).map(([k, E]) => `<div data-k="${k}">${E.key} · ${E.name.replace('Bruma ', '')}</div>`).join('');
+const mistItems = [...ui.mists.children];
 function setMuted(m) { ui.snd.classList.toggle('off', m); $('muteC').checked = m; }
 setMuted(sound.muted); $('volR').value = Math.round(sound.vol * 100);
 $('volR').addEventListener('input', (e) => { sound.init(); sound.setVolume(e.target.value / 100); if (sound.muted) setMuted(sound.toggleMute()); });
@@ -3006,6 +3790,7 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; // o 1º timestamp do rAF pode ser anterior a "last"
   const attract = !started; // tela inicial: o mundo segue vivo (patrulhas) atrás do menu
   if (playing || attract) {
+    updateSleep(); updateGeysers(dt);
     if (playing) { updateModeAndMass(dt); updateAltitude(); updateTargeting(); }
     acc += dt;
     let n = 0;
@@ -3019,7 +3804,8 @@ function frame(now) {
     updateCourse(dt);
     willGrab = clickWillGrab();
     // caiu num abismo: tela de queda; R (ou 5 s) reinicia a fase no checkpoint, preservando a evolução
-    if (!fallen && player.body.pos.y < -8) {
+    const pp = player.body.pos;
+    if (!fallen && (pp.y < -45 || (pp.y < -8 && inTower(pp.x, pp.z)))) {
       fallen = true; fallT = 5; stats.falls++; fallPos.copy(player.body.pos); releaseAllArms();
       ui.fallLv.textContent = `Nível de evolução preservado: ${evo.level} · ${LEVELS[evo.level - 1].name}`;
       ui.fall.classList.add('on'); sound.puff(true);
@@ -3034,11 +3820,12 @@ function frame(now) {
     stats.impulse += player.steel.F * dt;
     probeHints(dt);
     if (course.end >= 0 && !summaryDone) {
-      let alive = 0; for (const e of enemies) if (!e.dead) alive++;
+      let alive = 0; for (const e of enemies) if (!e.dead && e.tag === 'torre') alive++;
       if (alive === 0) showSummary();
-      else if (!topToast) { topToast = true; toast(`Topo alcançado! Derrote os ${alive} inimigos restantes para concluir a Torre`); }
+      else if (!topToast) { topToast = true; toast(`Topo alcançado! Restam ${alive} guardiões da Torre (Pátio e salas)`); }
     }
-    for (const b of bodies) if (!b.isPlayer && !b.enemy && b.pos.y < -10) {
+    updateBiome(dt);
+    for (const b of bodies) if (!b.isPlayer && !b.enemy && (b.pos.y < -45 || (b.pos.y < -10 && inTower(b.pos.x, b.pos.z)))) {
       if (b.weapon) { b.ghost = true; b.vel.set(0, 0, 0); continue; } // lança perdida no abismo
       b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0);
     }
@@ -3067,6 +3854,11 @@ function frame(now) {
   capRing.position.set(renderCore.x, player.groundY + CFG.mistCeiling + player.radius, renderCore.z);
   const near = player.mode === 'mist' ? clamp(1 - Math.abs(player.altitude - CFG.mistCeiling) / 3, 0, 1) : 0;
   capRing.material.opacity += (near * 0.6 - capRing.material.opacity) * Math.min(1, 8 * dt);
+  updateSteam(dt);
+  flushParticles(now); // todas as partículas: 1 draw call
+  if (waterMat) waterMat.opacity = 0.7 + 0.04 * Math.sin(now / 900);
+  if (terrainMesh.material.userData.sh) terrainMesh.material.userData.sh.uniforms.uTime.value = now / 1000;
+  sky.position.copy(camera.position);
   sun.position.set(renderCore.x + 28, 60, renderCore.z + 22); sun.target.position.copy(renderCore); sun.target.updateMatrixWorld();
   updateHints(playing ? dt : 0);
   // áudio: camadas contínuas seguem o estado do jogador
@@ -3091,10 +3883,10 @@ function onResize() {
 addEventListener('resize', onResize); onResize();
 
 // Acesso de depuração pelo console: BRUMA.player, BRUMA.CFG…
-window.BRUMA = { player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
+window.BRUMA = { STATE, GAME_CONFIG, WORLD, FIELD, FEAT, H, geysers, equipMist, get parts() { return PARTS.count; }, player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
   enemies, evo, essences, sound, stats, showSummary, get trauma() { return trauma; }, get fallen() { return fallen; }, startPlay, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
-  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; } };
+  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, mouse, get playing() { return playing; } };
 applyLevel(1, false);
 $('goBtn').addEventListener('click', startPlay);
 document.getElementById('goBtn').textContent = 'JOGAR';
