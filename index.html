@@ -52,8 +52,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
 .keys{position:absolute;right:16px;bottom:16px;font-size:13px;color:var(--dim)}
 .keys div{display:flex;gap:10px;justify-content:space-between}
 .keys kbd{font:inherit;color:var(--ink);font-weight:500}
-.brand{position:absolute;left:16px;top:14px;font-weight:700;letter-spacing:.02em;color:#1b2230;text-shadow:0 1px 0 rgba(255,255,255,.5)}
-.brand small{font-weight:300;margin-left:8px}
+.brand{position:absolute;left:16px;top:14px;font-weight:700;letter-spacing:.02em;color:#f4f7fc;text-shadow:0 1px 3px rgba(10,16,30,.55)}
+.brand small{font-weight:300;margin-left:8px}#todV{font-weight:500;opacity:.85;margin-left:12px;font-variant-numeric:tabular-nums}
 #toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:var(--glass);opacity:0;transition:opacity .25s;white-space:nowrap}
 #toast.on{opacity:1}
 #overlay{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(24,30,42,.55),rgba(10,12,18,.88));cursor:pointer;padding:16px}
@@ -248,7 +248,7 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 7 · Núcleos</small></div>
+  <div class="brand">BRUMA<small>Etapa 8 · Atmosfera</small><small id="todV"></small></div>
   <div id="hurt"></div>
   <div id="lvBanner"><b id="lvTitle"></b><span id="lvText"></span></div>
   <div id="reticle"><svg viewBox="-22 -22 44 44">
@@ -330,6 +330,11 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 import * as THREE from 'three';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* =====================================================================
    1. CONFIGURAÇÃO — todos os números de "game feel" vivem aqui
@@ -413,6 +418,9 @@ const GAME_CONFIG = {
   },
   energy: { max: 100, regen: 9, affinityMul: 1.8, jet: 18, climb: 7, heat: 10, wave: 25 },
   foes: { waveRadius: 12, waveDmg: 22 },
+  // Etapa 8: atmosfera. dayLength = segundos por dia completo (ciclo acelerado); start = fração do dia (0,25 = nascer do sol)
+  sky: { dayLength: 360, start: 0.34, fogDensity: 0.0058, lineGlow: [1.5, 3.4],
+    bloom: { strength: 0.42, radius: 0.5, threshold: 1.6, nightStrength: 0.75, nightThreshold: 0.9 } },
   heat: { drain: 4, steelRate: 0.32, armRate: 0.45, cool: 0.025, hot: 0.7, resinTouch: 0.35, resinArm: 0.5, draftLift: 18 },
   enemies: {
     guard: { name: 'Guarda Inquisidor', hp: 100, mass: 65, half: [0.38, 0.9, 0.38], mu: 0.9,
@@ -508,14 +516,181 @@ const sky = new THREE.Mesh( // acompanha a câmera (mundo de 640 m)
 scene.add(sky);
 
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 650);
-scene.add(new THREE.HemisphereLight(0xffffff, 0xbdb6aa, 0.55));
+const hemi = new THREE.HemisphereLight(0xffffff, 0xbdb6aa, 0.55); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3e2, 1.7);
 sun.position.set(28, 60, 22);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 160 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-scene.add(sun);
+scene.add(sun); scene.add(sun.target);
+
+/* =====================================================================
+   2b. ETAPA 8 — BIBLIOTECA GLSL e MATERIAIS PROCEDURAIS
+   Ruído Simplex 3D (Ashima/McEwan), ruído de valor 2D e Voronoi usados
+   pelo corpo de bruma, terreno, água e céu. Todos os shaders escrevem em
+   espaço linear HDR: o EffectComposer aplica bloom, tone mapping ACES e a
+   conversão sRGB no fim (OutputPass).
+   ===================================================================== */
+const GLSL_SIMPLEX = `
+vec3 snzM(vec3 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 snzM(vec4 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 snzP(vec4 x){ return snzM(((x * 34.0) + 1.0) * x); }
+vec4 snzT(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
+float snoise(vec3 v){
+  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0); const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i = floor(v + dot(v, C.yyy)); vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz); vec3 l = 1.0 - g; vec3 i1 = min(g.xyz, l.zxy); vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx; vec3 x2 = x0 - i2 + C.yyy; vec3 x3 = x0 - D.yyy;
+  i = snzM(i);
+  vec4 p = snzP(snzP(snzP(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0)) + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  vec3 ns = 0.142857142857 * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z); vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy; vec4 y = y_ * ns.x + ns.yyyy; vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy); vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0) * 2.0 + 1.0; vec4 s1 = floor(b1) * 2.0 + 1.0; vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy; vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x); vec3 p1 = vec3(a0.zw, h.y); vec3 p2 = vec3(a1.xy, h.z); vec3 p3 = vec3(a1.zw, h.w);
+  vec4 nr = snzT(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+  p0 *= nr.x; p1 *= nr.y; p2 *= nr.z; p3 *= nr.w;
+  vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0); m = m * m;
+  return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+}`;
+const GLSL_VALUE = `
+float bmH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(bmH(i), bmH(i + vec2(1.0, 0.0)), f.x), mix(bmH(i + vec2(0.0, 1.0)), bmH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float voroEdge(vec2 p){ // distância até a borda da célula (F2 - F1): rachaduras de basalto
+  vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)); vec2 o = vec2(bmH(i + g), bmH(i + g + 17.3)); vec2 r = g + o - f; float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return sqrt(d2) - sqrt(d1);
+}`;
+
+// Uniformes compartilhados por todos os materiais de bruma (corpo, tentáculos, braços):
+// luz do sol/lua, hemisfério, céu para reflexo, elemento equipado e turbulência.
+const MIST_U = {
+  uTime: { value: 0 }, uNight: { value: 0 }, uTurb: { value: 0 },
+  uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Color(1.7, 1.6, 1.5) },
+  uHemiSky: { value: new THREE.Color(0.55, 0.55, 0.55) }, uHemiGnd: { value: new THREE.Color(0.4, 0.38, 0.35) },
+  uSkyTop: { value: new THREE.Color(0x8fb9e3) }, uSkyBot: { value: new THREE.Color(0xf1f3f5) },
+  uK: { value: new THREE.Vector4(1, 0, 0, 0) }, // pesos: Bruma, Territa, Água Marinha, Volcanita (transição suave)
+  uRim: { value: new THREE.Color(0xdfe8ff) },
+};
+const MIST_VERT = `
+${GLSL_SIMPLEX}
+uniform float uTime, uTurb, uAmp, uRel;
+varying vec3 vWP, vWN; varying float vN;
+#include <common>
+#include <fog_pars_vertex>
+void main(){
+  vec4 lp = vec4(position, 1.0); vec3 nrm = normal; float sc = 1.0;
+  #ifdef USE_INSTANCING
+    lp = instanceMatrix * lp; nrm = mat3(instanceMatrix) * nrm; sc = length(instanceMatrix[0].xyz);
+  #endif
+  vec4 wp = modelMatrix * lp;
+  vec3 wn = normalize(mat3(modelMatrix) * nrm);
+  // fumaça viva: duas oitavas de simplex 3D que fluem para cima; a turbulência acelera e amplia
+  float t = uTime * (0.55 + uTurb * 1.6);
+  float n = snoise(wp.xyz * 1.5 + vec3(0.0, -t, t * 0.6)) * 0.65
+          + snoise(wp.xyz * 3.6 + vec3(t * 1.3, 0.0, -t)) * 0.35 * (0.6 + uTurb);
+  float amp = mix(uAmp, uAmp * sc, uRel) * (0.55 + uTurb);
+  wp.xyz += wn * n * amp;
+  vN = n; vWP = wp.xyz; vWN = wn;
+  vec4 mvPosition = viewMatrix * wp;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const MIST_FRAG = `
+${GLSL_SIMPLEX}
+uniform vec3 uColor, uGlow, uRim, uSunDir, uSunCol, uHemiSky, uHemiGnd, uSkyTop, uSkyBot;
+uniform vec4 uK; uniform float uOpacity, uEmis, uNight, uTime, uTurb, uMetal;
+varying vec3 vWP, vWN; varying float vN;
+#include <common>
+#include <fog_pars_fragment>
+void main(){
+  vec3 N = normalize(vWN); // normais do MarchingCubes já apontam para fora
+  vec3 V = normalize(cameraPosition - vWP);
+  float ndv = saturate(dot(N, V)), fres = pow(1.0 - ndv, 2.4);
+  // densidade interna: fumaça em redemoinho
+  float sw = snoise(vWP * 2.1 + vec3(0.0, uTime * 0.7, uTime * 0.2)) * 0.5 + 0.5;
+  vec3 base = uColor * (0.6 + 0.55 * sw);
+  float dif = saturate(dot(N, uSunDir));
+  vec3 hemi = mix(uHemiGnd, uHemiSky, N.y * 0.5 + 0.5);
+  vec3 H = normalize(uSunDir + V);
+  float spec = pow(saturate(dot(N, H)), mix(24.0, 70.0, uK.y)) * mix(0.35, 1.0, uMetal);
+  vec3 R = reflect(-V, N);
+  vec3 env = mix(uSkyBot, uSkyTop, smoothstep(-0.1, 0.6, R.y)) * mix(0.05, 0.2, uMetal) * (0.12 + 0.88 * fres);
+  vec3 col = base * (hemi + uSunCol * dif) + uSunCol * spec + env;
+  // --- assinatura de cada bruma ---
+  // Bruma: prata etérea com faixas que tremeluzem
+  float shimmer = 0.5 + 0.5 * sin(vWP.y * 9.0 - uTime * 3.0 + vN * 4.0);
+  vec3 eBruma = uRim * (0.04 + 0.35 * shimmer * fres);
+  // Territa: âmbar cristalino, facetas que faíscam ao sol
+  vec3 fn = normalize(floor(N * 3.0 + 0.5) + 0.001);
+  float fac = pow(saturate(dot(reflect(-V, fn), uSunDir)), 32.0) * (0.25 + 0.75 * sw);
+  vec3 eTerr = uRim * (fac * 1.6 + 0.04 + 0.25 * fres * sw);
+  // Água Marinha: pulsos bioluminescentes que percorrem o corpo
+  float pulse = pow(0.5 + 0.5 * sin(uTime * 2.6 + vN * 6.0 + vWP.y * 3.0), 5.0);
+  vec3 eMar = uRim * (0.05 + 0.75 * pulse) * (0.25 + fres);
+  // Volcanita: rachaduras de magma (ruído "ridged") que pulsam
+  float ridge = abs(snoise(vWP * 2.3 + vec3(0.0, uTime * 0.22, 0.0)));
+  float cracks = 1.0 - smoothstep(0.0, 0.085, ridge);
+  vec3 eVolc = vec3(1.8, 0.5, 0.09) * cracks * (1.1 + 0.6 * sin(uTime * 3.2 + vN * 5.0)) + uRim * 0.1;
+  vec3 em = eBruma * uK.x + eTerr * uK.y + eMar * uK.z + eVolc * uK.w;
+  col *= mix(1.0, 0.45, uK.w * cracks); // a crosta escura em volta do magma
+  // borda Fresnel translúcida e luminosa (mais dramática à noite e em turbulência)
+  vec3 rim = uRim * fres * (0.75 + 0.6 * uTurb) * (1.0 + 0.75 * uNight);
+  col += rim + em * (1.0 + 0.5 * uNight) + uGlow * uEmis;
+  float a = uOpacity * mix(1.0, 0.72, fres);
+  gl_FragColor = vec4(col, a);
+  #include <fog_fragment>
+}`;
+// Fábrica: ShaderMaterial com a mesma API que o resto do código já usa
+// (.color, .emissive, .emissiveIntensity, .opacity) para não mexer na simulação.
+const MIST_MATS = [];
+function makeMistMaterial({ color, glow, amp, rel = 0, metal = 0.8 }) {
+  const own = { uColor: { value: new THREE.Color(color) }, uGlow: { value: new THREE.Color(glow) }, uEmis: { value: 0 }, uOpacity: { value: 1 }, uAmp: { value: amp }, uRel: { value: rel }, uMetal: { value: metal } };
+  const m = new THREE.ShaderMaterial({
+    uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), own, MIST_U),
+    vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, fog: true,
+  });
+  Object.defineProperties(m, {
+    color: { get: () => own.uColor.value }, emissive: { get: () => own.uGlow.value },
+    emissiveIntensity: { get: () => own.uEmis.value, set: (v) => { own.uEmis.value = v; } },
+  });
+  MIST_MATS.push(m);
+  return m;
+}
+
+// Céu: gradiente + sol, lua, estrelas e brilho de pôr do sol (segue o ciclo dia/noite)
+sky.material.dispose();
+sky.material = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { top: { value: new THREE.Color(0x8fb9e3) }, bot: { value: new THREE.Color(0xf1f3f5) }, uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
+    uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uNight: MIST_U.uNight, uSunset: { value: 0 }, uTime: MIST_U.uTime },
+  vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 top, bot, uSunDir, uSunCol, uMoonDir; uniform float uNight, uSunset, uTime; varying vec3 vDir;
+    float sh(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    void main(){
+      vec3 d = normalize(vDir); float h = d.y;
+      vec3 col = mix(bot, top, smoothstep(-0.05, 0.6, h));
+      float sd = max(dot(d, uSunDir), 0.0);
+      col += uSunset * vec3(1.0, 0.42, 0.18) * pow(sd, 5.0) * (1.0 - smoothstep(0.0, 0.55, h)) * 1.1;
+      col += uSunCol * (smoothstep(0.99965, 0.9998, sd) * 9.0 + pow(sd, 220.0) * 0.8) * (1.0 - uNight);
+      float md = max(dot(d, uMoonDir), 0.0);
+      col += vec3(0.78, 0.85, 1.0) * (smoothstep(0.9989, 0.9993, md) * 2.6 + pow(md, 90.0) * 0.25) * uNight;
+      if (uNight > 0.01 && h > 0.0) { // estrelas: hash 3D da direção, cintilando
+        vec3 sp = d * 210.0; vec3 c = floor(sp); float r = sh(c);
+        float s = step(0.9965, r) * smoothstep(0.42, 0.0, length(fract(sp) - 0.5)) * (0.6 + 0.4 * sin(uTime * (2.0 + r * 6.0) + r * 40.0));
+        col += vec3(0.9, 0.95, 1.0) * s * uNight * smoothstep(0.02, 0.3, h) * 2.2;
+      }
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
 
 /* =====================================================================
    3. GEOMETRIA DE COLISÃO (AABB, esferas, raios)
@@ -1515,7 +1690,7 @@ function updateGeysers(dt) {
 // ---- construção visual (malhas instanciadas = poucas draw calls) ----
 function buildTerrainMesh() {
   const F = FIELD, n = F.n, cnt = n * n;
-  const pos = new Float32Array(cnt * 3), col = new Float32Array(cnt * 3), glow = new Float32Array(cnt);
+  const pos = new Float32Array(cnt * 3), col = new Float32Array(cnt * 3), glow = new Float32Array(cnt), bw = new Float32Array(cnt * 4);
   const C = {
     grass: new THREE.Color(0xa8b98c), grass2: new THREE.Color(0xc7cf9f), rock: new THREE.Color(0xb3aba0),
     sand: new THREE.Color(0xd8b48e), sand2: new THREE.Color(0xe6cfa9), cliff: new THREE.Color(0xb88e6c),
@@ -1535,6 +1710,7 @@ function buildTerrainMesh() {
     t.copy(C.ash).lerp(C.ash2, v * 0.8); c.r += t.r * w.volcano; c.g += t.g * w.volcano; c.b += t.b * w.volcano;
     col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     glow[k] = F.crack[k];
+    bw[k * 4] = w.plains; bw[k * 4 + 1] = w.canyon; bw[k * 4 + 2] = w.coast; bw[k * 4 + 3] = w.volcano;
   }
   const idx = new Uint32Array((n - 1) * (n - 1) * 6);
   let q = 0;
@@ -1546,17 +1722,71 @@ function buildTerrainMesh() {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('glow', new THREE.BufferAttribute(glow, 1));
+  geo.setAttribute('bw', new THREE.BufferAttribute(bw, 4));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, envMapIntensity: 0.3 });
-  m.onBeforeCompile = (sh) => { // buraco sob a Torre + rachaduras incandescentes da caldeira
-    sh.uniforms.uTime = { value: 0 }; m.userData.sh = sh;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow; varying vec3 vWP;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGlow = glow; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vWP; uniform float uTime;')
+  // Etapa 8: splatting procedural no shader. Cada bioma ganha padrão, rugosidade e relevo
+  // (bump por derivadas de tela) próprios, misturados pelos pesos de bioma por vértice.
+  m.onBeforeCompile = (sh) => { // + buraco sob a Torre + rachaduras incandescentes da caldeira
+    sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNight = MIST_U.uNight; m.userData.sh = sh;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; attribute vec4 bw; varying float vGlow; varying vec3 vWP; varying vec3 vWN; varying vec4 vBW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGlow = glow; vBW = bw; vWN = normal; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying float vGlow; varying vec3 vWP; varying vec3 vWN; varying vec4 vBW; uniform float uTime, uNight;
+${GLSL_VALUE}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         if (vWP.x > ${HOLE[0].toFixed(1)} && vWP.x < ${HOLE[1].toFixed(1)} && vWP.z > ${HOLE[2].toFixed(1)} && vWP.z < ${HOLE[3].toFixed(1)}) discard;`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * vec3(1.0, 0.36, 0.08) * (1.6 + 0.5 * sin(uTime * 1.7 + vWP.x * 0.2));');
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 tp = vWP.xz; float tDist = length(vViewPosition), detail = 1.0 - smoothstep(50.0, 170.0, tDist);
+        float slope = 1.0 - clamp(vWN.y, 0.0, 1.0);
+        float n1 = vnoise(tp * 0.3), n2 = vnoise(tp * 1.6), n3 = vnoise(tp * 5.5);
+        vec3 base = diffuseColor.rgb;
+        // Planície: grama com lâminas, manchas de musgo e pontos de flores/esporos
+        float blade = n3 * 0.6 + n2 * 0.4;
+        vec3 cPl = base * (0.8 + 0.4 * mix(0.5, blade, detail));
+        float moss = smoothstep(0.55, 0.78, n1 + 0.3 * slope);
+        cPl = mix(cPl, base * vec3(0.62, 0.92, 0.6), moss * 0.65);
+        vec2 fc = tp * 1.7; float fh = bmH(floor(fc));
+        float flower = step(0.94, fh) * smoothstep(0.28, 0.05, length(fract(fc) - 0.5)) * detail * (1.0 - slope);
+        cPl = mix(cPl, mix(vec3(0.95, 0.85, 0.45), vec3(0.85, 0.75, 1.0), step(0.97, fh)), flower * 0.7);
+        // Desfiladeiros: estratos de rocha e veios minerais azul-metálicos
+        float band = sin(vWP.y * 2.4 + n1 * 3.5) * 0.5 + 0.5;
+        float vein = (1.0 - smoothstep(0.0, 0.03, abs(vnoise(tp * 0.6 + vec2(vWP.y * 0.07, -vWP.y * 0.05)) - 0.5))) * detail * smoothstep(0.5, 0.72, n1);
+        vec3 cCa = base * (0.8 + 0.3 * band) * (0.9 + 0.2 * n3);
+        cCa = mix(cCa, vec3(0.2, 0.24, 0.3), vein * 0.6);
+        // Costa: areia úmida escura na linha d'água, ondulações secas mais acima
+        float wet = 1.0 - smoothstep(${(SEA - 0.3).toFixed(2)}, ${(SEA + 1.8).toFixed(2)}, vWP.y);
+        float ripple = sin(tp.x * 2.6 + tp.y * 1.1 + n2 * 5.0) * 0.5 + 0.5;
+        vec3 cCo = base * (0.9 + 0.16 * ripple * detail);
+        cCo = mix(cCo, cCo * vec3(0.5, 0.55, 0.6), wet * 0.85);
+        // Caldeira: basalto em placas (Voronoi) com juntas que brilham como brasa
+        float crk = 0.0; if (vBW.w > 0.02) crk = 1.0 - smoothstep(0.0, 0.07, voroEdge(tp * 0.42 + n2 * 0.25));
+        vec3 cVo = base * (0.7 + 0.4 * n3);
+        cVo = mix(cVo, vec3(0.025, 0.02, 0.02), crk * 0.85);
+        diffuseColor.rgb = cPl * vBW.x + cCa * vBW.y + cCo * vBW.z + cVo * vBW.w;
+        float tH = (blade * 0.025 + moss * 0.02) * vBW.x + (band * 0.06 + n3 * 0.04 - vein * 0.03) * vBW.y
+                 + ripple * 0.018 * (1.0 - wet) * vBW.z + (n3 * 0.04 - crk * 0.1) * vBW.w;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(0.96 * vBW.x + mix(0.86, 0.35, vein) * vBW.y + mix(0.9, 0.22, wet) * vBW.z + mix(0.78, 0.98, crk) * vBW.w, 0.15, 1.0);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = vein * vBW.y * 0.7;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { // relevo procedural (gradiente de superfície por derivadas de tela)
+          vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+          float dhx = dFdx(tH) * detail, dhy = dFdy(tH) * detail;
+          vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+          vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+          normal = normalize(abs(det) * normal - grad);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vGlow > 0.01) { // zonas quentes da caldeira: o calor escapa pelas juntas do basalto (não em manchas chapadas)
+          float hotJ = 1.0 - smoothstep(0.0, 0.16, voroEdge(tp * 0.9 + 3.1));
+          totalEmissiveRadiance += vGlow * vec3(1.0, 0.36, 0.08) * (0.1 + 1.6 * max(hotJ, crk)) * (1.0 + 0.3 * sin(uTime * 1.7 + vWP.x * 0.2));
+        }
+        float ember = crk * vBW.w * smoothstep(0.35, 0.8, vnoise(tp * 0.25 + uTime * 0.12));
+        totalEmissiveRadiance += ember * vec3(1.4, 0.35, 0.06) * (0.35 + 1.4 * uNight) * (0.75 + 0.25 * sin(uTime * 2.3 + tp.x));
+        totalEmissiveRadiance += vein * vBW.y * vec3(0.25, 0.5, 1.0) * 0.6 * uNight; // veios cintilam à noite`);
   };
   const mesh = new THREE.Mesh(geo, m);
   mesh.receiveShadow = true; mesh.castShadow = false; // sem auto-sombra: o buraco da torre não pode bloquear luz
@@ -1564,8 +1794,75 @@ function buildTerrainMesh() {
   return mesh;
 }
 function buildWater() {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x3f8fb0, transparent: true, opacity: 0.72, roughness: 0.06, metalness: 0.2, envMapIntensity: 1.2, depthWrite: false });
-  const add = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, SEA, (z0 + z1) / 2); m.renderOrder = 1; scene.add(m); };
+  // Etapa 8: oceano em ShaderMaterial. Ondas senoidais no vertex (normais analíticas),
+  // reflexo Fresnel do céu, brilho especular do sol/lua, espuma procedural onde a água
+  // encontra o terreno (profundidade lida de uma textura do heightfield) e transparência
+  // dinâmica quando o jogador mergulha como Água Marinha.
+  const F = FIELD, n = F.n, hd = new Uint16Array(n * n);
+  for (let i = 0; i < n * n; i++) hd[i] = THREE.DataUtils.toHalfFloat(F.h[i]);
+  const hTex = new THREE.DataTexture(hd, n, n, THREE.RedFormat, THREE.HalfFloatType);
+  hTex.magFilter = hTex.minFilter = THREE.LinearFilter; hTex.needsUpdate = true;
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+    uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), {
+      uHeight: { value: hTex }, uHB: { value: new THREE.Vector3(F.min, F.cell, n) },
+      uDeep: { value: new THREE.Color(0x0b3a52) }, uShallow: { value: new THREE.Color(0x2f9fb0) },
+      uDive: { value: 0 }, uLight: { value: 1 }, uSunCol2: { value: new THREE.Color(1, 0.95, 0.85) },
+    }, { uTime: MIST_U.uTime, uNight: MIST_U.uNight, uSunDir: MIST_U.uSunDir, uSkyTop: MIST_U.uSkyTop, uSkyBot: MIST_U.uSkyBot }),
+    vertexShader: `uniform float uTime; varying vec3 vWP; varying vec3 vNw;
+      #include <common>
+      #include <fog_pars_vertex>
+      void W(vec2 p, vec2 d, float f, float a, float s, inout float h, inout vec2 g){ float ph = dot(d, p) * f + uTime * s; h += a * sin(ph); g += d * f * a * cos(ph); }
+      void main(){
+        vec4 wp = modelMatrix * vec4(position, 1.0); float h = 0.0; vec2 g = vec2(0.0);
+        W(wp.xz, normalize(vec2(1.0, 0.35)), 0.11, 0.16, 1.1, h, g);
+        W(wp.xz, normalize(vec2(-0.4, 1.0)), 0.19, 0.08, 1.7, h, g);
+        W(wp.xz, normalize(vec2(0.8, -0.7)), 0.37, 0.035, 2.4, h, g);
+        W(wp.xz, normalize(vec2(-1.0, -0.2)), 0.61, 0.018, 3.1, h, g);
+        wp.y += h; vWP = wp.xyz; vNw = normalize(vec3(-g.x, 1.0, -g.y));
+        vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform sampler2D uHeight; uniform vec3 uHB, uDeep, uShallow, uSunDir, uSunCol2, uSkyTop, uSkyBot;
+      uniform float uTime, uNight, uDive, uLight; varying vec3 vWP; varying vec3 vNw;
+      #include <common>
+      #include <fog_pars_fragment>
+      ${GLSL_VALUE}
+      void main(){
+        vec2 uv = ((vWP.xz - uHB.x) / uHB.y + 0.5) / uHB.z;
+        float depth = max(0.0, ${SEA.toFixed(2)} - texture2D(uHeight, uv).r);
+        // micro-ondulações (normais de ruído animado)
+        vec2 q = vWP.xz * 0.9; float e = 0.35;
+        float a0 = vnoise(q + uTime * 0.35), ax = vnoise(q + vec2(e, 0.0) + uTime * 0.35), az = vnoise(q + vec2(0.0, e) + uTime * 0.35);
+        vec3 N = normalize(vNw + vec3(a0 - ax, 0.0, a0 - az) * 0.55);
+        vec3 V = normalize(cameraPosition - vWP);
+        bool below = cameraPosition.y < vWP.y;
+        if (below) N = -N;
+        float ndv = saturate(dot(N, V));
+        float fres = 0.03 + 0.97 * pow(1.0 - ndv, 5.0);
+        vec3 R = reflect(-V, N);
+        vec3 skyC = mix(uSkyBot, uSkyTop, smoothstep(0.0, 0.5, R.y));
+        vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * 0.22)) * uLight;
+        float spec = pow(saturate(dot(R, uSunDir)), 260.0) * 6.0 + pow(saturate(dot(R, uSunDir)), 30.0) * 0.25;
+        vec3 col = mix(body, skyC, fres) + uSunCol2 * spec;
+        // espuma: borda rasa + linhas que avançam na praia
+        float shore = 1.0 - smoothstep(0.0, 1.1, depth);
+        float fn = vnoise(vWP.xz * 1.4 + vec2(uTime * 0.45, uTime * 0.3));
+        float foam = smoothstep(0.5, 0.85, shore * (0.55 + 0.6 * fn) + 0.3 * sin(depth * 8.0 - uTime * 2.2) * shore);
+        foam = max(foam, smoothstep(0.82, 0.97, fn) * smoothstep(0.08, 0.14, length(vNw.xz)) * 0.6); // cristas
+        col = mix(col, vec3(0.92, 0.96, 1.0) * max(uLight, 0.25), foam * 0.85);
+        float alpha = mix(0.5, 0.93, 1.0 - exp(-depth * 0.35));
+        alpha = max(mix(alpha, 1.0, fres * 0.6), foam);
+        if (below) { col = mix(uShallow * 1.4, skyC, 0.55) * uLight + uSunCol2 * spec * 0.4; alpha = 0.7; }
+        alpha *= mix(1.0, 0.35, uDive); // mergulho de Água Marinha: a superfície fica límpida
+        gl_FragColor = vec4(col, alpha);
+        #include <fog_fragment>
+      }`,
+  });
+  const add = (x0, x1, z0, z1) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / 5), Math.round((z1 - z0) / 5));
+    const m = new THREE.Mesh(g, mat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, SEA, (z0 + z1) / 2); m.renderOrder = 1; m.frustumCulled = false; scene.add(m);
+  };
   add(40, 320, -320, 320); add(-320, 40, 40, 320); // em "L": só a costa leste/sul (nunca dentro da torre)
   return mat;
 }
@@ -2522,9 +2819,8 @@ function updateLines(dt, core) {
 /* =====================================================================
    8. CORPO DE BRUMA — metaballs (verlet) + fumaça + tentáculos
    ===================================================================== */
-const bodyMat = new THREE.MeshStandardMaterial({
-  color: 0x2a2e37, metalness: 0.85, roughness: 0.26, emissive: 0x2f6fe0, emissiveIntensity: 0, transparent: true,
-});
+// Etapa 8: ShaderMaterial procedural (simplex 3D no vértice + Fresnel elemental no fragmento)
+const bodyMat = makeMistMaterial({ color: 0x2a2e37, glow: 0x2f6fe0, amp: 0.08, metal: 0.85 });
 const mc = new MarchingCubes(32, bodyMat, false, false, 60000);
 mc.isolation = 80; mc.castShadow = true; mc.frustumCulled = false;
 scene.add(mc);
@@ -2574,7 +2870,7 @@ function smokePuff() {
 
 // Tentáculos: cadeias de esferas instanciadas em curvas de Bézier
 const TMAX = 8, TSEG = 12;
-const tentMat = new THREE.MeshStandardMaterial({ color: 0x262a33, metalness: 0.75, roughness: 0.35, transparent: true });
+const tentMat = makeMistMaterial({ color: 0x262a33, glow: 0x2f6fe0, amp: 0.35, rel: 1, metal: 0.75 });
 const tentMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), tentMat, TMAX * TSEG);
 tentMesh.castShadow = true; tentMesh.frustumCulled = false; scene.add(tentMesh);
 const tents = Array.from({ length: TMAX }, () => ({ on: false, anchor: new V3(), local: new V3(), body: null, ext: 0, retract: false, ph: Math.random() * 6.28, age: 0, life: 2 }));
@@ -2863,7 +3159,7 @@ function armPhysics(b, dt) {
 // Render: cadeia de esferas sobre uma Bézier quadrática; afina e estica sob tensão
 const ASEG = 26;
 const ARM_OFF = [[-1, 0.15], [1, 0.15], [-0.6, 0.6], [0.6, 0.6]]; // saída de cada braço no corpo
-const armMat = new THREE.MeshStandardMaterial({ color: 0x1f232b, metalness: 0.8, roughness: 0.3, emissive: 0x6f9cff, emissiveIntensity: 0, transparent: true });
+const armMat = makeMistMaterial({ color: 0x1f232b, glow: 0x6f9cff, amp: 0.3, rel: 1, metal: 0.8 });
 const armMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), armMat, 4 * ASEG);
 armMesh.castShadow = true; armMesh.frustumCulled = false; scene.add(armMesh);
 function renderArms(core) {
@@ -4428,7 +4724,7 @@ const PARTS = new THREE.InstancedMesh(pGeo, new THREE.ShaderMaterial({
   vertexShader: `attribute vec4 iPos; attribute vec4 iCol; varying vec4 vC; varying vec2 vUv;
     void main(){ vUv = uv; vC = iCol; vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0); mv.xy += position.xy * iPos.w; gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `varying vec4 vC; varying vec2 vUv;
-    void main(){ float a = smoothstep(0.5, 0.0, length(vUv - 0.5)); a = a * a * vC.a; if (a < 0.003) discard; gl_FragColor = vec4(vC.rgb, a); }`,
+    void main(){ float a = smoothstep(0.5, 0.0, length(vUv - 0.5)); a = a * a * vC.a; if (a < 0.003) discard; gl_FragColor = vec4(pow(max(vC.rgb, 0.0), vec3(2.2)), a); }`,
 }), PMAX);
 PARTS.frustumCulled = false; PARTS.renderOrder = 2; scene.add(PARTS);
 scene.remove(smoke, trail, spill, aura, flow); // continuam simulando; o desenho é aqui
@@ -4483,20 +4779,41 @@ function flushParticles(now) {
   // vapor
   for (let i = 0; i < STEAM; i++) if (stL[i] > 0) { const f = stL[i] / stM[i]; pPush(stP[i * 3], stP[i * 3 + 1], stP[i * 3 + 2], 0.7 + 3.2 * (1 - f), 0.95, 0.95, 0.95, 0.42 * f * Math.min(1, (1 - f) * 8)); }
   flushElem(); // Etapa 6: partículas elementais
-  // ambiente do bioma
-  const cp = camera.position, t = now / 1000;
+  // ambiente do bioma (Etapa 8): esporos na Planície, poeira mineral cintilante nos
+  // Desfiladeiros, bolhas/respingos na Costa e brasas + cinzas na Caldeira.
+  // Cores > 1 são HDR: brasas e esporos noturnos alimentam o bloom.
+  const cp = camera.position, t = now / 1000, nt = GFX.night;
   WORLD.weights(cp.x, cp.z, ambW);
-  const order = BIOMES;
   for (let i = 0; i < AMB; i++) {
     let u = ambSeed[i], type = 'plains';
-    for (const b of order) { if (u < ambW[b]) { type = b; break; } u -= ambW[b]; }
-    const T = AMB_TYPES[type], ember = type === 'volcano' && (i & 1);
-    const x = ambWrap(ambBase[i * 3], T[5] + Math.sin(i) * 0.2, cp.x, t);
-    const y = ambWrap(ambBase[i * 3 + 1], ember ? T[6] : type === 'volcano' ? -0.4 : T[6], cp.y, t);
-    const z = ambWrap(ambBase[i * 3 + 2], T[7] + Math.cos(i) * 0.2, cp.z, t);
-    const flick = 0.6 + 0.4 * Math.sin(t * 3 + i);
-    if (type === 'volcano' && !ember) pPush(x, y, z, 0.1, 0.42, 0.4, 0.38, 0.4);
-    else pPush(x, y, z, T[4], T[0], T[1], T[2], T[3] * flick);
+    for (const b of BIOMES) { if (u < ambW[b]) { type = b; break; } u -= ambW[b]; }
+    const b3 = i * 3, ph = i * 1.7, fl = 0.5 + 0.5 * Math.sin(t * (1.5 + (i % 7) * 0.6) + ph);
+    if (type === 'plains') { // esporos: sobem devagar e oscilam; bioluminescentes à noite
+      const x = ambWrap(ambBase[b3], 0.25, cp.x, t) + 0.7 * Math.sin(t * 0.6 + ph);
+      const y = ambWrap(ambBase[b3 + 1], 0.16, cp.y, t) + 0.35 * Math.sin(t * 1.2 + ph * 2);
+      const z = ambWrap(ambBase[b3 + 2], 0.1, cp.z, t) + 0.7 * Math.cos(t * 0.5 + ph);
+      const g = 1 + nt * 1.3 * fl;
+      pPush(x, y, z, 0.07 + 0.03 * fl, 0.86 * g, 0.98 * g, 0.55 * g, (0.28 + 0.3 * nt) * (0.6 + 0.4 * fl));
+    } else if (type === 'canyon') { // poeira mineral com faíscas metálicas
+      const x = ambWrap(ambBase[b3], 0.9, cp.x, t), y = ambWrap(ambBase[b3 + 1], -0.04, cp.y, t) + 0.2 * Math.sin(t + ph);
+      const z = ambWrap(ambBase[b3 + 2], 0.3, cp.z, t);
+      if (i % 4 === 0) { const sp = fl ** 14; pPush(x, y, z, 0.05, 1 + 1.6 * sp, 0.95 + 1.4 * sp, 0.85 + 1.8 * sp, 0.12 + 0.8 * sp); }
+      else pPush(x, y, z, 0.11, 0.85, 0.74, 0.58, 0.2);
+    } else if (type === 'coast') { // bolhas sob a água, respingos e maresia acima
+      const x0 = ambWrap(ambBase[b3], -1.1, cp.x, t), z0 = ambWrap(ambBase[b3 + 2], 0.5, cp.z, t);
+      const y = ambWrap(ambBase[b3 + 1], (i & 1) ? 0.9 : -0.08, cp.y, t);
+      if (y < SEA && waterAt(x0, z0)) pPush(x0 + 0.15 * Math.sin(t * 4 + ph), y, z0 + 0.15 * Math.cos(t * 3.4 + ph), 0.06 + 0.04 * fl, 0.8, 0.97, 1, 0.5);
+      else { const near = 1 - clamp((y - SEA) / 7, 0, 1); pPush(x0, y, z0, 0.09, 0.95, 0.98, 1, 0.08 + 0.3 * near * fl); }
+    } else { // brasas sobem em espiral; cinzas caem
+      if (i & 1) {
+        const x = ambWrap(ambBase[b3], 0.2, cp.x, t) + 0.5 * Math.sin(t * 1.3 + ph), z = ambWrap(ambBase[b3 + 2], 0.1, cp.z, t) + 0.5 * Math.cos(t * 1.1 + ph);
+        const y = ambWrap(ambBase[b3 + 1], 1.4, cp.y, t), h = 1.3 + 0.9 * fl;
+        pPush(x, y, z, 0.055, 1.0 * h, 0.42 * h, 0.1 * h, 0.85);
+      } else {
+        const x = ambWrap(ambBase[b3], 0.3, cp.x, t) + 0.3 * Math.sin(t * 0.7 + ph), z = ambWrap(ambBase[b3 + 2], 0.2, cp.z, t);
+        pPush(x, ambWrap(ambBase[b3 + 1], -0.45, cp.y, t), z, 0.1, 0.4, 0.38, 0.37, 0.35);
+      }
+    }
   }
   PARTS.count = pN;
   iPos.needsUpdate = true; iCol.needsUpdate = true;
@@ -4526,8 +4843,7 @@ function updateBiome(dt) {
   const w = WORLD.weights(player.body.pos.x, player.body.pos.z, ambW);
   _fogTarget.setRGB(0, 0, 0);
   for (const b of BIOMES) { _tmpC.setHex(GAME_CONFIG.world.biomes[b].fog); _fogTarget.r += _tmpC.r * w[b]; _fogTarget.g += _tmpC.g * w[b]; _fogTarget.b += _tmpC.b * w[b]; }
-  scene.fog.color.lerp(_fogTarget, Math.min(1, dt * 0.8));
-  sky.material.uniforms.bot.value.copy(scene.fog.color);
+  // (Etapa 8: a névoa e o céu agora seguem _fogTarget no GFX, tingidos pelo ciclo dia/noite)
 }
 const _tmpC = new THREE.Color();
 function applyMistLook() {
@@ -4960,7 +5276,8 @@ const GUIDE = [
     <div><kbd>Shift</kbd>dispersar (10 kg)</div><div><kbd>E</kbd> / <kbd>Q</kbd>compactar / aliviar massa</div>
     <div><kbd>1–4</kbd> ou <kbd>roda</kbd>trocar bruma</div><div><kbd>C</kbd>modo braços (a roda muda o comprimento)</div>
     <div><kbd>F</kbd>travar alvo metálico</div><div><kbd>G</kbd>chicote de bruma · <kbd>X</kbd> Estilhaço de Aço</div>
-    <div><kbd>J</kbd>missões · <kbd>Tab</kbd> este guia</div><div><kbd>R</kbd>reiniciar no ponto de retorno · <kbd>M</kbd> som</div></div>`],
+    <div><kbd>J</kbd>missões · <kbd>Tab</kbd> este guia</div><div><kbd>R</kbd>reiniciar no ponto de retorno · <kbd>M</kbd> som</div>
+    <div><kbd>N</kbd>ciclo dia/noite · dia fixo · noite fixa</div><div><kbd>B</kbd>qualidade gráfica (alta / leve)</div></div>`],
   ['Brumas', () => ELEM_ORDER.map((k) => { const E = GAME_CONFIG.elements[k]; const bio = Object.values(GAME_CONFIG.world.biomes).find((b) => b.element === k); return `<div class="ge" style="--c:${hexCss(E.glow)}"><b><kbd>${E.key}</kbd> ${E.name}</b><span>${E.desc}</span><small>Afinidade: ${bio.name} (energia regenera ${GAME_CONFIG.energy.affinityMul}× mais rápido)</small></div>`; }).join('') +
     `<p class="gn">A <b>energia elemental</b> paga os poderes: jato da Água Marinha (${GAME_CONFIG.energy.jet}), escalada da Territa (${GAME_CONFIG.energy.climb}/s), aquecer metal com a Volcanita (${GAME_CONFIG.energy.heat}/s) e resistir a ondas de calor (${GAME_CONFIG.energy.wave}).</p>`],
   ['Alomancia', `<ul class="gl"><li><b>Ação e reação:</b> o mais leve se move. Âncora fixa = você voa; objeto leve = ele vem até você.</li>
@@ -5012,6 +5329,181 @@ SoundEngine.prototype.waveRoar = function (pos) {
   const f = this.burst(out, t, 1.1, 0.55, 'lowpass', 300, 0.8); f.frequency.exponentialRampToValueAtTime(1800, t + 0.6);
   this.tone(out, t, 'sawtooth', 70, 40, 0.08, 0.05, 0.9);
 };
+
+/* =====================================================================
+   11c. ETAPA 8 — GFX: pós-processamento, ciclo dia/noite e qualidade adaptativa
+   - EffectComposer: RenderPass (MSAA 4×, HDR half-float) → UnrealBloomPass sutil
+     (limiar alto: só emissivos HDR brilham — linhas de aço, núcleos, magma,
+     cristais, sol/lua) → GradePass (vinheta, noite fria, subaquático) → OutputPass
+     (tone mapping ACES + sRGB).
+   - Ciclo dia/noite acelerado (N alterna Ciclo · Dia · Noite). À noite a névoa
+     escurece e adensa, as linhas de aço e as bordas da bruma brilham mais.
+   - Qualidade adaptativa: se a média cair abaixo de ~42 FPS, reduz a resolução
+     interna e depois desliga o bloom (B alterna manualmente; ?gfx=alta|leve).
+   ===================================================================== */
+const GFX = (() => {
+  const S = GAME_CONFIG.sky, Q = new URLSearchParams(location.search);
+  const gl2 = renderer.capabilities.isWebGL2;
+  const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: gl2 ? 4 : 0 });
+  const composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), S.bloom.strength, S.bloom.radius, S.bloom.threshold);
+  composer.addPass(bloom);
+  const grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uUnder: { value: 0 }, uDive: { value: 0 }, uNight: MIST_U.uNight, uTime: MIST_U.uTime },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uUnder, uDive, uNight, uTime; varying vec2 vUv;
+      void main(){
+        vec2 uv = vUv;
+        if (uUnder > 0.0) uv += uUnder * 0.0035 * vec2(sin(uv.y * 40.0 + uTime * 2.0), cos(uv.x * 35.0 + uTime * 1.7));
+        vec4 c = texture2D(tDiffuse, uv);
+        vec3 tint = mix(vec3(0.22, 0.7, 0.82), vec3(0.5, 1.0, 0.95), uDive);
+        c.rgb = mix(c.rgb, c.rgb * tint + tint * 0.02, uUnder * 0.8);
+        float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+        c.rgb = mix(c.rgb, mix(vec3(l), c.rgb, 0.78) * vec3(0.84, 0.93, 1.14), uNight * 0.6);
+        float v = smoothstep(0.95, 0.3, length(vUv - 0.5) * 1.25);
+        c.rgb *= mix(1.0, v, 0.3 + 0.25 * uNight + 0.3 * uUnder);
+        gl_FragColor = c;
+      }`,
+  });
+  composer.addPass(grade);
+  composer.addPass(new OutputPass());
+
+  // ---- estado ----
+  const st = {
+    tod: S.start, mode: 'cycle', target: S.start, night: 0, sunset: 0, under: 0, dive: 0, turbSpike: 0, lastMode: '', lastMist: '',
+    lineGlow: 1.4, quality: 'alta', locked: false, fps: 60, lowT: 0, step: 0, envNight: -1, clockT: 0,
+  };
+  const qp = Q.get('gfx'); if (qp === 'alta' || qp === 'leve') { st.locked = true; st.quality = qp; }
+  const tq = parseFloat(Q.get('hora')); if (!isNaN(tq)) { st.tod = st.target = ((tq / 24) % 1 + 1) % 1; st.mode = 'fixo'; }
+  const sunDir = sky.material.uniforms.uSunDir.value, moonDir = sky.material.uniforms.uMoonDir.value, lightDir = new THREE.Vector3();
+  const C = (h) => new THREE.Color(h);
+  const DAY_TOP = C(0x8fb9e3), NIGHT_TOP = C(0x040915), DUSK_TOP = C(0x6c78b8), NIGHT_FOG = C(0x111a2e), DUSK_FOG = C(0xe39a78), UNDER_FOG = C(0x0d5566), DIVE_FOG = C(0x2a9aa0);
+  const SUN_C = C(0xfff3e2), DUSK_C = C(0xff9a5a), MOON_C = C(0x9db4ff), HEMI_DAY = C(0xffffff), HEMI_NIGHT = C(0x5f78c0), GND_DAY = C(0xbdb6aa), GND_NIGHT = C(0x24283a);
+  const RIM = { bruma: C(0xdfe8ff), territa: C(0xffb347), marinha: C(0x2ff3ff), volcanita: C(0xff4a12) };
+  const KV = { bruma: [1, 0, 0, 0], territa: [0, 1, 0, 0], marinha: [0, 0, 1, 0], volcanita: [0, 0, 0, 1] };
+  const fogC = new THREE.Color(), topC = new THREE.Color(), _c = new THREE.Color();
+  const envMats = [];
+  const todEl = document.getElementById('todV');
+
+  function applyQuality() {
+    const hi = st.quality === 'alta';
+    bloom.enabled = hi && st.step < 2;
+    const pr = hi && st.step < 1 ? Math.min(devicePixelRatio, 2) : 1;
+    if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); resize(); }
+  }
+  function resize() {
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(innerWidth, innerHeight);
+  }
+  function setQuality(q, manual) {
+    st.quality = q; st.step = 0; if (manual) st.locked = true;
+    applyQuality();
+    toast(q === 'alta' ? 'Gráficos: Alta (bloom + resolução total)' : 'Gráficos: Leve (sem bloom, resolução 1×)');
+  }
+  function cycleMode() {
+    st.mode = st.mode === 'cycle' ? 'dia' : st.mode === 'dia' ? 'noite' : st.mode === 'noite' ? 'cycle' : 'dia';
+    if (st.mode === 'dia') st.target = 0.45; else if (st.mode === 'noite') st.target = 0.97;
+    toast(st.mode === 'cycle' ? `Ciclo dia/noite acelerado (${Math.round(S.dayLength / 60)} min por dia)` : st.mode === 'dia' ? 'Dia fixo' : 'Noite fixa · as linhas de aço brilham contra a névoa');
+    sound.ui(true);
+  }
+  const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+  function update(dt, now) {
+    const t = now / 1000;
+    MIST_U.uTime.value = t;
+    // ---- relógio ----
+    if (st.mode === 'cycle') st.tod = (st.tod + dt / S.dayLength) % 1;
+    else { let d = st.target - st.tod; d -= Math.round(d); st.tod = ((st.tod + d * Math.min(1, dt * 1.2)) % 1 + 1) % 1; }
+    const a = (st.tod - 0.25) * Math.PI * 2;
+    sunDir.set(Math.cos(a) * 0.82, Math.sin(a), 0.42).normalize();
+    moonDir.set(-sunDir.x, -sunDir.y, 0.3).normalize();
+    const day = smooth01(-0.12, 0.16, sunDir.y);
+    st.night = 1 - day; st.sunset = Math.exp(-(((sunDir.y - 0.04) / 0.14) ** 2));
+    MIST_U.uNight.value = st.night;
+    sky.material.uniforms.uSunset.value = st.sunset;
+    // ---- luz direcional: sol de dia, lua à noite (sombras sempre de cima) ----
+    const useSun = sunDir.y > -0.03, L = useSun ? sunDir : moonDir;
+    lightDir.set(L.x, Math.max(L.y, 0.3), L.z).normalize();
+    sun.position.copy(renderCore).addScaledVector(lightDir, 70); sun.target.position.copy(renderCore); sun.target.updateMatrixWorld();
+    if (useSun) { sun.color.copy(SUN_C).lerp(DUSK_C, st.sunset * 0.7); sun.intensity = 1.7 * smooth01(-0.03, 0.22, sunDir.y); }
+    else { sun.color.copy(MOON_C); sun.intensity = 0.55 * smooth01(-0.03, 0.22, moonDir.y); }
+    hemi.intensity = lerp(0.55, 0.24, st.night);
+    hemi.color.copy(HEMI_DAY).lerp(HEMI_NIGHT, st.night); hemi.groundColor.copy(GND_DAY).lerp(GND_NIGHT, st.night);
+    // ---- água / mergulho ----
+    const cp = camera.position, b = player.body;
+    const under = cp.y < SEA - 0.05 && waterAt(cp.x, cp.z) ? 1 : 0;
+    st.under += (under - st.under) * Math.min(1, dt * 8);
+    const diving = b.wet > 0.6 && STATE.mistType === 'marinha' ? 1 : 0;
+    st.dive += (diving - st.dive) * Math.min(1, dt * 3);
+    grade.uniforms.uUnder.value = st.under; grade.uniforms.uDive.value = st.dive;
+    waterMat.uniforms.uDive.value = st.dive; waterMat.uniforms.uLight.value = lerp(1, 0.22, st.night);
+    waterMat.uniforms.uSunCol2.value.copy(sun.color).multiplyScalar(useSun ? day : 0.5 * st.night);
+    // ---- névoa e céu: bioma (updateBiome) → noite → pôr do sol → subaquático ----
+    fogC.copy(_fogTarget).lerp(NIGHT_FOG, st.night * 0.9).lerp(DUSK_FOG, st.sunset * 0.35 * day);
+    if (st.under > 0.01) fogC.lerp(_c.copy(UNDER_FOG).lerp(DIVE_FOG, st.dive), st.under);
+    scene.fog.color.lerp(fogC, Math.min(1, dt * (st.under > 0.5 ? 6 : 1.2)));
+    const dens = S.fogDensity * (1 + 0.55 * st.night);
+    scene.fog.density = lerp(dens, lerp(0.05, 0.018, st.dive), st.under);
+    topC.copy(DAY_TOP).lerp(NIGHT_TOP, st.night).lerp(DUSK_TOP, st.sunset * 0.45 * day);
+    sky.material.uniforms.top.value.copy(topC); sky.material.uniforms.bot.value.copy(scene.fog.color);
+    sky.material.uniforms.uSunCol.value.copy(sun.color);
+    sky.position.copy(cp);
+    // ---- materiais de bruma ----
+    MIST_U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+    MIST_U.uHemiSky.value.copy(hemi.color).multiplyScalar(hemi.intensity);
+    MIST_U.uHemiGnd.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity);
+    MIST_U.uSkyTop.value.copy(topC); MIST_U.uSkyBot.value.copy(scene.fog.color);
+    if (player.mode !== st.lastMode) { if (st.lastMode) st.turbSpike = 1; st.lastMode = player.mode; }
+    if (STATE.mistType !== st.lastMist) { if (st.lastMist) st.turbSpike = 1.2; st.lastMist = STATE.mistType; }
+    st.turbSpike = Math.max(0, st.turbSpike - dt * 1.4);
+    const turb = clamp(b.vel.length() / 22, 0, 1) * 0.8 + st.turbSpike + mistT * 0.25;
+    MIST_U.uTurb.value += (turb - MIST_U.uTurb.value) * Math.min(1, dt * 6);
+    const k = Math.min(1, dt * 4), kv = KV[STATE.mistType] || KV.bruma, K = MIST_U.uK.value;
+    K.x += (kv[0] - K.x) * k; K.y += (kv[1] - K.y) * k; K.z += (kv[2] - K.z) * k; K.w += (kv[3] - K.w) * k;
+    MIST_U.uRim.value.lerp(RIM[STATE.mistType] || RIM.bruma, k);
+    for (const m of MIST_MATS) m.uniforms.uOpacity.value = m.opacity;
+    bodyMat.uniforms.uAmp.value = player.radius * 0.11 + mistT * 0.18;
+    // direção de luz que a bruma recebe = a luz ativa (sol ou lua)
+    MIST_U.uSunDir.value.copy(lightDir);
+    // ---- linhas de aço: HDR → bloom; muito mais intensas à noite ----
+    st.lineGlow = S.lineGlow[0] + (S.lineGlow[1] - S.lineGlow[0]) * st.night;
+    if (beam.visible) beam.material.color.multiplyScalar(st.lineGlow);
+    if (terrainMesh.material.userData.sh) terrainMesh.material.userData.sh.uniforms.uTime.value = t;
+    // ---- bloom acompanha a noite ----
+    bloom.threshold = lerp(S.bloom.threshold, S.bloom.nightThreshold, st.night);
+    bloom.strength = lerp(S.bloom.strength, S.bloom.nightStrength, st.night);
+    // ---- reflexos do ambiente (RoomEnvironment) diminuem à noite ----
+    if (!envMats.length) scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.isMeshStandardMaterial && !m.userData.envBase) { m.userData.envBase = m.envMapIntensity; envMats.push(m); } });
+    if (Math.abs(st.night - st.envNight) > 0.02) { st.envNight = st.night; const f = lerp(1, 0.3, st.night); for (const m of envMats) m.envMapIntensity = m.userData.envBase * f; }
+    // ---- relógio no HUD (4 Hz) ----
+    st.clockT -= dt;
+    if (st.clockT <= 0 && todEl) {
+      st.clockT = 0.25; const hrs = st.tod * 24, h = Math.floor(hrs), mm = Math.floor((hrs - h) * 60 / 10) * 10;
+      const txt = `${st.night > 0.5 ? '☾' : '☀'} ${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}${st.mode === 'cycle' ? '' : st.mode === 'dia' ? ' · dia fixo' : st.mode === 'noite' ? ' · noite fixa' : ' · hora fixa'}`;
+      if (todEl.textContent !== txt) todEl.textContent = txt;
+    }
+    // ---- qualidade adaptativa ----
+    if (dt > 0) st.fps += (1 / dt - st.fps) * Math.min(1, dt * 1.5);
+    if (!st.locked && playing && st.quality === 'alta' && st.step < 2) {
+      st.lowT = st.fps < 42 ? st.lowT + dt : Math.max(0, st.lowT - dt * 0.5);
+      if (st.lowT > 5) { st.lowT = 0; st.step++; applyQuality(); toast(st.step === 1 ? 'Desempenho: resolução interna reduzida (B alterna a qualidade)' : 'Desempenho: bloom desligado (B alterna a qualidade)'); }
+    }
+  }
+  applyQuality(); resize();
+  return {
+    update, resize, cycleMode, setQuality, composer, bloom, grade, st,
+    render(dt) { composer.render(dt); },
+    get night() { return st.night; }, get lineGlow() { return st.lineGlow; },
+    toggleQuality() { setQuality(st.quality === 'alta' ? 'leve' : 'alta', true); },
+    setHour(h) { st.mode = 'fixo'; st.target = st.tod = ((h / 24) % 1 + 1) % 1; },
+  };
+})();
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'KeyN') GFX.cycleMode();
+  if (e.code === 'KeyB') GFX.toggleQuality();
+});
 
 /* =====================================================================
    12. LAÇO PRINCIPAL
@@ -5094,7 +5586,7 @@ function frame(now) {
   hurtFx = Math.max(0, hurtFx - dt * 1.6); evo.flash = Math.max(0, evo.flash - dt);
   flashLines = Math.max(0, flashLines - dt * 2.5);
   if (evo.flash > 0) bodyMat.emissiveIntensity = Math.max(bodyMat.emissiveIntensity, evo.flash * 0.5);
-  lines.material.opacity = 1; if (flashLines > 0) lines.material.color.setScalar(1 + flashLines * 2); else lines.material.color.setScalar(1);
+  lines.material.opacity = 1; lines.material.color.setScalar(GFX.lineGlow * (1 + flashLines * 2)); // HDR: as linhas de aço alimentam o bloom
   // anel do teto
   capRing.position.set(renderCore.x, player.groundY + CFG.mistCeiling + player.radius, renderCore.z);
   const near = player.mode === 'mist' ? clamp(1 - Math.abs(player.altitude - CFG.mistCeiling) / 3, 0, 1) : 0;
@@ -5102,10 +5594,7 @@ function frame(now) {
   updateSteam(dt);
   updateHeatGlow();
   flushParticles(now); // todas as partículas: 1 draw call
-  if (waterMat) waterMat.opacity = 0.7 + 0.04 * Math.sin(now / 900);
-  if (terrainMesh.material.userData.sh) terrainMesh.material.userData.sh.uniforms.uTime.value = now / 1000;
-  sky.position.copy(camera.position);
-  sun.position.set(renderCore.x + 28, 60, renderCore.z + 22); sun.target.position.copy(renderCore); sun.target.updateMatrixWorld();
+  GFX.update(dt, now); // Etapa 8: ciclo dia/noite, luzes, névoa, uniforms dos shaders, qualidade
   updateHints(playing ? dt : 0);
   // áudio: camadas contínuas seguem o estado do jogador
   if (sound.ready) {
@@ -5120,11 +5609,11 @@ function frame(now) {
   }
   hudT -= dt;
   if (hudT <= 0) { hudT = 1 / 30; updateHUD(); } // HUD (DOM) a 30 Hz basta
-  renderer.render(scene, camera);
+  GFX.render(dt); // EffectComposer: cena → bloom → grade → ACES/sRGB
 }
 function onResize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); if (typeof GFX !== 'undefined') GFX.resize();
   smokeMat.uniforms.uScale.value = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(36)));
 }
 addEventListener('resize', onResize); onResize();
@@ -5133,7 +5622,7 @@ addEventListener('resize', onResize); onResize();
 window.BRUMA = { STATE, GAME_CONFIG, WORLD, FIELD, FEAT, H, geysers, equipMist, get parts() { return PARTS.count; }, player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
   enemies, evo, essences, sound, stats, showSummary, get trauma() { return trauma; }, get fallen() { return fallen; }, startPlay, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
-  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; } };
+  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; }, GFX, MIST_U, hemi, sun, scene, renderer };
 applyLevel(1, false);
 $('goBtn').addEventListener('click', startPlay);
 document.getElementById('goBtn').textContent = 'JOGAR';

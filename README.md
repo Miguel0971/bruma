@@ -14,6 +14,10 @@ e acesse http://localhost:8000.
 
 O mundo é gerado a partir de uma semente: `index.html?seed=1234` cria outro mapa, sempre igual para a mesma semente (padrão 20261204).
 
+Outros parâmetros de URL:
+- `?hora=22` fixa a hora do dia (0–24);
+- `?gfx=alta` ou `?gfx=leve` trava a qualidade gráfica e desliga o ajuste automático.
+
 ## Controles
 
 | Tecla | Ação |
@@ -37,6 +41,8 @@ O mundo é gerado a partir de uma semente: `index.html?seed=1234` cria outro map
 | Espaço (Volcanita dispersa) | segurar para planar |
 | J | painel de missões (abrir / fechar) |
 | Tab | guia de campo: controles, brumas, alomancia, inimigos e evolução (← → troca a aba) |
+| N | ciclo dia/noite acelerado · dia fixo · noite fixa |
+| B | qualidade gráfica: Alta (bloom, resolução total) / Leve |
 | M | som ligado / mudo |
 | Esc | pausa (volume, tremor de tela, controles) |
 
@@ -131,5 +137,45 @@ O mundo é gerado a partir de uma semente: `index.html?seed=1234` cria outro map
     - o painel de missões é reconstruído só quando o conteúdo muda;
     - a IA e os corpos dormem a mais de 140 m;
     - todas as partículas continuam numa única draw call.
+
+- **Etapa 8 — Shaders GLSL, pós-processamento e atmosfera viva:**
+  - **Corpo de bruma em `ShaderMaterial`** (núcleo, tentáculos e braços, com instancing):
+    - **Vértices:** duas oitavas de ruído Simplex 3D deslocam a superfície ao longo da normal, como fumaça densa e viva. A turbulência cresce com a velocidade e dá um pico ao trocar de estado ou de bruma.
+    - **Fragmento:** borda Fresnel translúcida e luminosa cuja cor muda suavemente com a bruma equipada.
+      - Bruma: prata etérea com faixas que tremeluzem.
+      - Territa: âmbar cristalino com facetas que faíscam ao sol.
+      - Água Marinha: ciano bioluminescente com pulsos que percorrem o corpo.
+      - Volcanita: crosta escura com rachaduras de magma pulsantes.
+    - Mantém a API `.color`, `.emissive`, `.emissiveIntensity` e `.opacity`, então a simulação não mudou.
+  - **Terreno com splatting procedural** no shader (`onBeforeCompile` do material PBR). Os pesos de bioma de cada vértice misturam padrão, rugosidade, metalicidade e relevo (bump por derivadas de tela):
+    - Planície: grama com lâminas, manchas de musgo e flores.
+    - Desfiladeiros: estratos de rocha e veios minerais metálicos que cintilam à noite.
+    - Costa: areia úmida escura na linha d'água e ondulações acima.
+    - Caldeira: basalto em placas (Voronoi) com juntas em brasa.
+    - Os detalhes somem com a distância para evitar serrilhado.
+  - **Água em `ShaderMaterial`:**
+    - 4 ondas senoidais com normais analíticas e micro-ondulações de ruído;
+    - reflexo Fresnel do céu e brilho especular do sol ou da lua;
+    - espuma procedural na borda (a profundidade vem de uma textura half-float do heightfield) e nas cristas;
+    - fica límpida quando você mergulha como Água Marinha. Com a câmera submersa, entram névoa azul-esverdeada e ondulação de tela.
+  - **Pós-processamento com `EffectComposer`:**
+    - cena em HDR half-float com MSAA 4×;
+    - `UnrealBloomPass` com limiar alto, então só o que é HDR brilha: linhas de aço, núcleos, magma, cristais, brasas, sol e lua;
+    - passe de grade: vinheta, tons frios à noite, efeito subaquático;
+    - `OutputPass` aplica tone mapping ACES e sRGB.
+  - **Ciclo dia/noite** acelerado (6 min por dia; `GAME_CONFIG.sky`). N alterna entre ciclo, dia fixo e noite fixa.
+    - O sol e a lua movem a luz e as sombras; o céu tem disco solar, pôr do sol, lua e estrelas cintilantes.
+    - À noite a névoa escurece e adensa, as linhas de aço ficam muito mais intensas no bloom e as bordas da bruma ganham destaque. O relógio aparece no topo da tela.
+  - **Partículas ambientais por bioma**, na mesma draw call:
+    - esporos que brilham à noite na Planície;
+    - poeira mineral com faíscas metálicas nos Desfiladeiros;
+    - bolhas sob a água e maresia na Costa;
+    - brasas HDR subindo em espiral e cinzas caindo na Caldeira.
+  - **Performance:**
+    - todos os ruídos são procedurais na GPU (sem texturas para baixar);
+    - o Voronoi só roda onde há peso de Caldeira ou calor;
+    - o bloom trabalha a partir de meia resolução;
+    - os uniforms são compartilhados entre os materiais de bruma;
+    - **qualidade adaptativa:** abaixo de ~42 FPS por 5 s, o jogo reduz a resolução interna e depois desliga o bloom. B alterna manualmente.
 
 Os parâmetros de "game feel" ficam em `GAME_CONFIG` (física em `CFG`). No console do navegador, `BRUMA.CFG` e `BRUMA.GAME_CONFIG` permitem ajustá-los ao vivo.
