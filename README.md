@@ -35,6 +35,8 @@ O mundo é gerado a partir de uma semente: `index.html?seed=1234` cria outro map
 | 1 · 2 · 3 · 4 ou roda | alternar Bruma · Territa · Água Marinha · Volcanita (a roda muda o braço quando um braço está agarrado ou no modo C) |
 | Espaço (Água Marinha submersa) | jato de pressão na direção da câmera · segurar sobe, Q desce |
 | Espaço (Volcanita dispersa) | segurar para planar |
+| J | painel de missões (abrir / fechar) |
+| Tab | guia de campo: controles, brumas, alomancia, inimigos e evolução (← → troca a aba) |
 | M | som ligado / mudo |
 | Esc | pausa (volume, tremor de tela, controles) |
 
@@ -105,5 +107,29 @@ O mundo é gerado a partir de uma semente: `index.html?seed=1234` cria outro map
     6. **Altar da Resina** (Caldeira): subir pela corrente ascendente como Volcanita e derreter a resina que lacra o baú.
     7. **Forja Térmica** (Caldeira): aquecer o lingote de aço até brilhar e levá-lo ao sensor térmico.
   - **Física nova:** colunas térmicas, placas quebráveis por impulso, rocha porosa, placas de tonelagem, turbinas como dobradiças de rotação livre (com limite de rotação), calor por metal e sensores térmicos.
+
+- **Etapa 7 — Inimigos por bioma, missões e HUD modular:**
+  - **Inimigos novos:** cada um usa a física de um jeito diferente e deixa essências do seu bioma.
+    - **Colosso de Obsidiana** (Desfiladeiros): placas de pedra seguram qualquer empurrão. Para quebrar a postura, caia sobre ele como Territa segurando E ou arremesse as vigas soltas da área. Com a postura quebrada, fica 4 s exposto.
+    - **Arpoeiro Anfíbio** (Costa): dispara um arpão de aço preso a um cabo de 28 m. Puxar o arpão com força derruba o arpoeiro. Disperso, o arpão escorrega; submerso como Água Marinha, ele não te vê.
+    - **Piromante Forjador** (Caldeira): ondas de calor desfazem as brumas comuns e impedem condensar por alguns segundos; a Volcanita resiste. Os martelos de aço que ele arremessa podem ser empurrados de volta (p = m·v).
+    - **Caçador de Brumas** (elite nômade): voa por propulsão de aço como o jogador, contra-empurra quando é mirado e investe. A IA é o protótipo do oponente para um futuro Battle Royale.
+    - O código de cada um fica em `BRAINS[tipo]`, com ganchos `build`, `think`, `step`, `attack`, `impact`, `whip` e `render` sobre a máquina de estados comum (patrulha → busca → alerta → ataque).
+  - **Missões (`QuestManager`):** missões descobertas ao explorar ou ao ler os **Monólitos Antigos** (5 no mapa). `QM.serialize()` devolve o progresso em JSON simples.
+    - **Principal, "O Despertar dos Quatro Núcleos":** dominar as 4 brumas e ativar os 4 **Obeliscos Regionais**. Para ativar um obelisco, empurre a coroa de aço com a bruma do bioma por 1,6 s.
+    - **Secundárias:** caçadas de elite (Colosso, Arpoeiros, Piromante, Caçador), desafios de tempo no ar (6 s e 12 s sem tocar o chão), santuários ocultos, a Torre, a exploração e a evolução.
+  - **Energia elemental:** recurso de 100 pontos que regenera 80% mais rápido no bioma afim. É gasta por jatos da Água Marinha, escalada da Territa, aquecimento de metal pela Volcanita e absorção de ondas de calor (a Volcanita gasta 25 para anular o golpe).
+  - **HUD modular** (pensada como ScreenGuis do Roblox): cada módulo tem `update()` e só escreve no DOM quando o valor muda.
+    - **Status:** coesão, energia, massa, estado, velocidade, altura, nível de evolução e braços.
+    - **Hotbar 1–4:** clicável, com brilho verde na bruma afim ao bioma atual.
+    - **Missões (J):** painel lateral com objetivos e progresso.
+    - **Radar / bússola:** obeliscos, santuários, metais próximos e hostis.
+    - **Guia de campo (Tab):** controles, sinergias das brumas, alomancia, fraquezas dos inimigos e evolução. Pausa a simulação enquanto está aberto.
+  - **Performance:**
+    - o DOM do HUD é escrito só quando um valor muda;
+    - as missões são avaliadas a 4 Hz e o radar a 10 Hz;
+    - o painel de missões é reconstruído só quando o conteúdo muda;
+    - a IA e os corpos dormem a mais de 140 m;
+    - todas as partículas continuam numa única draw call.
 
 Os parâmetros de "game feel" ficam em `GAME_CONFIG` (física em `CFG`). No console do navegador, `BRUMA.CFG` e `BRUMA.GAME_CONFIG` permitem ajustá-los ao vivo.
