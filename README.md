@@ -32,7 +32,9 @@ O mundo é gerado a partir de uma semente: `index.html?seed=1234` cria outro map
 | T | reiniciar puzzles |
 | G (segurar) | chicote de bruma: lança um braço extra na mira (dois no nível 3) |
 | X | Estilhaço de Aço: empurrão de 360° em todos os metais próximos (nível 2+) |
-| 1 · 2 · 3 · 4 | equipar bruma Cinzenta · Ferrosa · Salina · Ígnea (precisa de uma essência do bioma) |
+| 1 · 2 · 3 · 4 ou roda | alternar Bruma · Territa · Água Marinha · Volcanita (a roda muda o braço quando um braço está agarrado ou no modo C) |
+| Espaço (Água Marinha submersa) | jato de pressão na direção da câmera · segurar sobe, Q desce |
+| Espaço (Volcanita dispersa) | segurar para planar |
 | M | som ligado / mudo |
 | Esc | pausa (volume, tremor de tela, controles) |
 
@@ -87,5 +89,21 @@ O mundo é gerado a partir de uma semente: `index.html?seed=1234` cria outro map
   - **Performance:**
     - todas as partículas num único `InstancedMesh` (uma draw call);
     - corpos a mais de 140 m "dormem".
+
+- **Etapa 6 — Brumas elementais e santuários:**
+  - **As 4 brumas:** cada uma muda cor, partículas, a camada de som contínua e a física. A Bruma é a inicial; as outras se desbloqueiam no cristal de ressonância de cada bioma ou com a essência de um inimigo de lá.
+    - **Bruma (1):** alcance alomântico +25% (a curva de força continua a do nível), controle aéreo 30% maior. É a única fina o bastante para atravessar grades.
+    - **Territa (2):** tração absoluta em rocha: escala paredes e tetos de pedra e não desliza em encostas. Massa máxima ×3 com E (420 kg no nível 1), funde-se à rocha porosa e quebra placas rachadas pelo impacto (p = m·v).
+    - **Água Marinha (3):** flutuação neutra e nado 3D seguindo a câmera, jatos de pressão (Espaço) e não perde coesão na água. As outras brumas perdem.
+    - **Volcanita (4):** imune ao calor da Caldeira (as outras perdem coesão lá dentro). Ignora o teto da bruma em gêiseres e correntes ascendentes e plana segurando Espaço. Superaquece os metais que puxa, empurra ou agarra; armaduras incandescentes ferem inimigos.
+  - **7 enigmas em 5 santuários** (posições geradas pela semente, marcados na bússola com ✧). Cada santuário salva um ponto de retorno e guarda um baú metálico selado com uma relíquia:
+    1. **Ruínas do Pêndulo** (Planície): uma alavanca antiga desperta uma argola de aço a mais de 32 m (só o alcance da Bruma chega). O baú está numa jaula de grade.
+    2. **Santuário Oculto** (Desfiladeiros): atravessar a parede porosa como Territa e quebrar o piso rachado caindo com massa extrema.
+    3. **Câmara da Tonelagem** (Desfiladeiros): placa de pressão que exige 380 kg (Territa + E) para erguer o portão de aço.
+    4. **Ruínas Submersas** (Costa): girar uma turbina antiga com jatos de Água Marinha ou com os braços para abrir a câmara.
+    5. **Soquete da Maré** (Costa): levar a esfera de aço do fundo até o soquete na superfície, puxando ou empurrando.
+    6. **Altar da Resina** (Caldeira): subir pela corrente ascendente como Volcanita e derreter a resina que lacra o baú.
+    7. **Forja Térmica** (Caldeira): aquecer o lingote de aço até brilhar e levá-lo ao sensor térmico.
+  - **Física nova:** colunas térmicas, placas quebráveis por impulso, rocha porosa, placas de tonelagem, turbinas como dobradiças de rotação livre (com limite de rotação), calor por metal e sensores térmicos.
 
 Os parâmetros de "game feel" ficam em `GAME_CONFIG` (física em `CFG`). No console do navegador, `BRUMA.CFG` e `BRUMA.GAME_CONFIG` permitem ajustá-los ao vivo.

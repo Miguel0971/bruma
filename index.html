@@ -160,6 +160,7 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 #cmpStrip span{position:absolute;left:0;top:4px;font-size:12px;white-space:nowrap;color:var(--dim)}
 #cmpStrip .card.main{color:var(--ink);font-weight:700}
 #cmpStrip .tower{color:#8ff0c2;font-weight:500}
+#cmpStrip .shrine{color:#f2c86b;font-weight:500}
 #cmpStrip .foe{width:7px;height:7px;top:10px;border-radius:50%;background:#ffb347}
 #cmpStrip .foe.alert{background:#ff5a4e}
 #cmpBiome{font-size:12px;color:#1b2230;margin-top:4px;text-shadow:0 1px 0 rgba(255,255,255,.6)}
@@ -180,7 +181,7 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 5 · Mundo Aberto</small></div>
+  <div class="brand">BRUMA<small>Etapa 6 · Brumas Elementais</small></div>
   <div class="panel evo" id="evo">
     <div class="row"><b id="evoName">Nível 1 · Bruma Jovem</b><span id="evoKills">0 abates</span></div>
     <div class="bar evob"><i id="evoB"></i></div>
@@ -351,22 +352,27 @@ const GAME_CONFIG = {
     plaza: { x0: -46, x1: 46, z0: -46, z1: 46, h: -0.15, blend: 30 },
     tower: { x0: 4, x1: 42, z0: -176, z1: -44, h: -0.15, blend: 26, hole: [7.5, 38.5, -171, -45] },
     biomes: {
-      plains:  { name: 'Planície das Brumas', mu: 1.0,  fog: 0xdfe5eb, element: 'cinzenta' },
-      canyon:  { name: 'Desfiladeiros de Pedra', mu: 1.1, fog: 0xe3dccf, element: 'ferrosa' },
-      coast:   { name: 'Costa e Oceano Profundo', mu: 0.9, fog: 0xd6e6ee, element: 'salina' },
-      volcano: { name: 'Caldeira Vulcânica', mu: 1.0,  fog: 0xcfc4be, element: 'ignea' },
+      plains:  { name: 'Planície das Brumas', mu: 1.0,  fog: 0xdfe5eb, element: 'bruma' },
+      canyon:  { name: 'Desfiladeiros de Pedra', mu: 1.1, fog: 0xe3dccf, element: 'territa' },
+      coast:   { name: 'Costa e Oceano Profundo', mu: 0.9, fog: 0xd6e6ee, element: 'marinha' },
+      volcano: { name: 'Caldeira Vulcânica', mu: 1.0,  fog: 0xcfc4be, element: 'volcanita' },
     },
     volcanoCenter: [-232, 8], calderaR: 72,
     geysers: { count: 9, radius: 2.4, height: 30, lift: 30, cycle: [4, 8], burst: 2.6 },
   },
-  water: { drag: 1.6, playerLift: 1.6, mistIgnores: true, drownTime: 1.5 },
+  water: { drag: 1.6, playerLift: 1.6, mistIgnores: true, drownTime: 1.5, cohesionDrain: 3, thrust: 14, jetSpeed: 16, jetCd: 0.8 },
   // Atributos elementais: cada essência absorvida vem do bioma do inimigo
   elements: {
-    cinzenta: { key: 1, name: 'Bruma Cinzenta', color: 0x2a2e37, glow: 0x2f6fe0, steelMul: 1, swim: 1, geyserMul: 1, desc: 'equilibrada' },
-    ferrosa:  { key: 2, name: 'Bruma Ferrosa',  color: 0x3a3f4c, glow: 0x7fb2ff, steelMul: 1.25, swim: 1, geyserMul: 1, desc: '+25% força alomântica' },
-    salina:   { key: 3, name: 'Bruma Salina',   color: 0x1f4a5c, glow: 0x3fd0e0, steelMul: 1, swim: 2.2, geyserMul: 1, desc: 'nada e mergulha com facilidade' },
-    ignea:    { key: 4, name: 'Bruma Ígnea',    color: 0x4a2a22, glow: 0xff7a2f, steelMul: 1.05, swim: 1, geyserMul: 1.7, desc: 'gêiseres a lançam muito mais alto' },
+    bruma:     { key: 1, name: 'Bruma', color: 0x3c424d, glow: 0x8fb6ff, trail: 0xc9d4e6, steelMul: 1, rangeMul: 1.25, airMul: 1.3, massMul: 1, swim: 1, geyserMul: 1, particles: 1,
+      desc: 'alcance alomântico +25% · voo 30% mais rápido · atravessa grades' },
+    territa:   { key: 2, name: 'Territa', color: 0x4a3524, glow: 0xd08a3a, trail: 0x9a7048, steelMul: 1, rangeMul: 0.9, airMul: 0.8, massMul: 3, swim: 0.6, geyserMul: 0.5, particles: 0.7,
+      desc: 'tração absoluta na rocha · massa máx. ×3 · funde-se à rocha porosa' },
+    marinha:   { key: 3, name: 'Água Marinha', color: 0x135a6a, glow: 0x3fe0d0, trail: 0x7fe8e8, steelMul: 1, rangeMul: 1, airMul: 1, massMul: 1, swim: 3, geyserMul: 1, particles: 1.3,
+      desc: 'nado 3D e jatos de pressão · não perde coesão na água' },
+    volcanita: { key: 4, name: 'Volcanita', color: 0x3a1c14, glow: 0xff6a1f, trail: 0xff9a4a, steelMul: 1.05, rangeMul: 1, airMul: 1, massMul: 1, swim: 0.8, geyserMul: 2, particles: 1.2,
+      desc: 'imune ao calor · voa em correntes térmicas · superaquece metais' },
   },
+  heat: { drain: 4, steelRate: 0.32, armRate: 0.45, cool: 0.025, hot: 0.7, resinTouch: 0.35, resinArm: 0.5, draftLift: 18 },
   enemies: {
     guard: { name: 'Guarda Inquisidor', hp: 100, mass: 65, half: [0.38, 0.9, 0.38], mu: 0.9,
       walk: 2.2, run: 4.8, range: 17, fov: 1.75, atkRange: 2.3, windup: 0.45, recover: 0.7, dmg: 20, knock: 9, buoy: 0.6 },
@@ -394,18 +400,21 @@ class GameState {
     this.seed = seed;
     this.evo = { level: 1, points: 0, kills: 0, shardCd: 0, arms: 2, tentCap: 4, tentReach: 1, aura: 0, flash: 0 };
     this.stats = { falls: 0, dmg: 0, maxSpeed: 0, impulse: 0, absorbed: 0, start: -1, distance: 0 };
-    this.inventory = { essences: { cinzenta: 0, ferrosa: 0, salina: 0, ignea: 0 } };
-    this.mistType = 'cinzenta';
+    this.inventory = { essences: { bruma: 0, territa: 0, marinha: 0, volcanita: 0 } };
+    this.mistType = 'bruma';
+    this.unlocked = new Set(['bruma']); // cristais de ressonância e essências liberam as formas
+    this.relics = 0;
     this.biome = 'plains';
     this.visited = new Set();
     this.quests = [];      // preenchido pela Torre de Testes e pela exploração
     this.player = null;    // estado físico do jogador (definido na seção 6)
   }
-  addEssence(type) { this.inventory.essences[type] = (this.inventory.essences[type] || 0) + 1; }
-  canEquip(type) { return type === 'cinzenta' || this.inventory.essences[type] > 0; }
+  addEssence(type) { this.inventory.essences[type] = (this.inventory.essences[type] || 0) + 1; this.unlocked.add(type); }
+  unlock(type) { this.unlocked.add(type); }
+  canEquip(type) { return this.unlocked.has(type); }
   serialize() {
     return JSON.stringify({ seed: this.seed, evo: { level: this.evo.level, points: this.evo.points, kills: this.evo.kills },
-      inventory: this.inventory, mistType: this.mistType, visited: [...this.visited], stats: this.stats,
+      inventory: this.inventory, mistType: this.mistType, unlocked: [...this.unlocked], relics: this.relics, visited: [...this.visited], stats: this.stats,
       quests: this.quests.map((q) => ({ t: q.t, ok: !!q.ok })) });
   }
 }
@@ -579,6 +588,7 @@ function addMetalSphere(name, x, y, z, r, mass) {
   const b = addBody({ shape: 'sphere', pos: new V3(x, y, z), r, mass, mu: 0.06, rest: 0.3, mesh: m });
   b.metal = true;
   metals.push({ name, mass, body: b, mesh: m, mat: m.material, aim: new V3(), dist: 0, kind: 'Móvel' });
+  return b;
 }
 
 // ---- Jogador (precisa ser o corpo de índice 0) ----
@@ -719,7 +729,8 @@ function resolve(A, B, n, depth) {
 
   if (n.y < -0.55) { A.grounded = true; if (A.isPlayer) player.groundN.copy(n).negate(); }
   if (!B.static && n.y > 0.55) B.grounded = true;
-  if (A.isPlayer && Math.abs(n.y) < 0.5) { player.wallContact = true; player.wallN.copy(n).negate(); }
+  if (A.isPlayer && Math.abs(n.y) < 0.5) { player.wallContact = true; player.wallN.copy(n).negate(); player.wallS = B; }
+  if (A.isPlayer && n.y > 0.55) { player.ceilT = simTime; player.ceilS = B; } // Etapa 6: teto (Territa)
 
   // Segmentos de dobradiça: massa "infinita" no contato, mas o impulso vira torque
   const H = B.hinge && !B.hinge.locked ? B.hinge : null;
@@ -729,6 +740,7 @@ function resolve(A, B, n, depth) {
   const vn = _rv.dot(n);
   if (vn >= 0) return;
   onImpact(A, B, -vn, n); // Etapa 3: dano por impacto (p = m·v)
+  if (B.breakable && A.isPlayer && n.y < -0.55) breakHit(B, A.mass * -vn); // Etapa 6: placas rachadas
   contactSound(A, B, -vn); // Etapa 4: som de colisão + tremor
   const e = vn < -2 ? Math.max(A.rest, B.rest) : 0;
   const jn = -(1 + e) * vn / iS;
@@ -773,6 +785,7 @@ function physicsStep(dt) {
   for (const H of hinges) stepHinge(H, dt);
   enemiesStep(dt); // Etapa 3: forças nos inimigos, lança na mão
   geyserForces(dt); // Etapa 5: colunas de vapor
+  draftForces(); // Etapa 6: correntes ascendentes de magma
   for (const b of bodies) {
     if (b.ghost || b.asleep) { b.force.set(0, 0, 0); continue; } // lança na mão / corpo dormindo (longe)
     applyWater(b, dt); // empuxo + arrasto
@@ -788,7 +801,8 @@ function physicsStep(dt) {
     b.grounded = false;
   }
   player.wallContact = false;
-  const mistPass = player.mode === 'mist';
+  const mistPass = player.mode === 'mist' && STATE.mistType === 'bruma'; // só a Bruma é fina o bastante
+  const fusePass = player.mode === 'cond' && STATE.mistType === 'territa'; // Territa atravessa rocha porosa
   for (let it = 0; it < 2; it++) {
     for (let i = 0; i < bodies.length; i++) {
       const A = bodies[i];
@@ -797,6 +811,7 @@ function physicsStep(dt) {
       for (let k = 0; k < near.length; k++) {
         const S = near[k];
         if (S.grate && A.isPlayer && mistPass) continue; // a bruma flui pela grade
+        if (S.porous && A.isPlayer && fusePass) continue;
         if (far(A, S.center, S.half)) continue;
         collidePair(A, S);
       }
@@ -905,6 +920,7 @@ function stepHinge(H, dt) {
   }
   H.w += (tau / H.I) * dt;
   H.w *= Math.exp(-H.damp * dt);
+  if (H.wMax) H.w = clamp(H.w, -H.wMax, H.wMax); // Etapa 6: turbinas têm rotação máxima
   H.th += H.w * dt;
   if (H.th < H.min) { H.th = H.min; if (H.w < 0) H.w *= -0.15; }
   if (H.th > H.max) { H.th = H.max; if (H.w > 0) H.w *= -0.15; }
@@ -1349,7 +1365,7 @@ function terrainCollide(A) {
   if (pen <= 0) return;
   // encosta íngreme: o condensado (e quem anda por tração) escorrega
   const steep = _tn.y < CFG.slideCos;
-  TERRAIN.slide = steep && !!A.traction;
+  TERRAIN.slide = steep && !!A.traction && !(A.isPlayer && STATE.mistType === 'territa'); // Territa não desliza
   TERRAIN.mu = TERRAIN.slide ? CFG.slideMu : GAME_CONFIG.world.biomes[BIOMES[biomeIndexAt(x, z)]].mu;
   if (A.isPlayer && steep && _tn.y > 0.5 && player.mode === 'cond') player.lastSlide = simTime;
   resolve(A, TERRAIN, _tc.copy(_tn).negate(), pen);
@@ -1407,10 +1423,11 @@ function applyWater(b, dt) {
   if (!b.wet && b.vel.y < -3) sound.splash(-b.vel.y, b.pos);
   b.wet = f;
   // jogador: o empuxo usa o volume-base (compactar com E aumenta a densidade e afunda)
-  const lift = b.isPlayer ? CFG.cond.mass * GAME_CONFIG.water.playerLift * ELEM().swim ** 0.25 : b.mass * (b.buoy ?? 0.8);
+  const mar = b.isPlayer && STATE.mistType === 'marinha'; // Água Marinha: flutuação neutra (mergulha à vontade)
+  const lift = b.isPlayer ? (mar ? b.mass : CFG.cond.mass * GAME_CONFIG.water.playerLift * ELEM().swim ** 0.25) : b.mass * (b.buoy ?? 0.8);
   b.force.y += lift * CFG.gravity * f;
   const k = Math.exp(-GAME_CONFIG.water.drag * f * dt / (b.isPlayer ? ELEM().swim : 1));
-  b.vel.x *= k; b.vel.z *= k; b.vel.y *= Math.exp(-2.4 * f * dt);
+  b.vel.x *= k; b.vel.z *= k; b.vel.y *= Math.exp(-(mar ? 0.5 : 2.4) * f * dt);
 }
 
 // ---- gêiseres: colunas de vapor que empurram tudo para cima ----
@@ -1424,6 +1441,7 @@ function geyserForces(dt) {
       const dx = b.pos.x - g.x, dz = b.pos.z - g.z, dy = b.pos.y - g.y;
       if (dy < -1 || dy > G.height || dx * dx + dz * dz > G.radius * G.radius) continue;
       const fall = 1 - dy / G.height, mul = b.isPlayer ? ELEM().geyserMul * (player.mode === 'mist' ? 1.5 : 1) : 1;
+      if (b.isPlayer) player.updraftT = simTime;
       b.force.y += b.mass * (CFG.gravity * b.gScale + G.lift * fall * mul);
     }
   }
@@ -1568,6 +1586,510 @@ const OBJ = [
   { t: 'Evolução · Soberano das Brumas', d: 'Derrote inimigos e absorva 5 essências (2 para o nível 2).', done: () => evo.level >= 3 }
 ];
 STATE.quests = OBJ;
+
+/* =====================================================================
+   6c. ETAPA 6 — Brumas elementais, santuários e enigmas do mundo
+   Construção determinística (semente) + lógica por quadro. A lógica de
+   calor, cargas, giros e selos usa só números: portável para Luau.
+   ===================================================================== */
+const ELEM_ORDER = Object.keys(GAME_CONFIG.elements);
+const BASE_AIR = { airAccel: CFG.airAccel, glideAccel: CFG.glideAccel, glideSpeed: CFG.glideSpeed };
+const SH = { list: [], crystals: [], chests: [], plates: [], resins: [], sensors: [], turbines: [], drafts: [], breakables: [], porous: [], sockets: [] };
+let worldCp = null, useWorldCp = false;
+const _eF = new V3(), _eD = new V3(), _eQ = new V3(), _gm4 = new THREE.Matrix4();
+
+// ---- materiais e geometrias compartilhados ----
+const stoneMat = mat(0x8c8378), darkStoneMat = mat(0x4a4440), basaltMat = mat(0x3a3330);
+const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c2f35, metalness: 0.8, roughness: 0.45 });
+const porousMat = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#a88d6c'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(60,40,25,${0.25 + Math.random() * 0.5})`; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 4, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 1, transparent: true, opacity: 0.94 });
+})();
+const crackMat = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#857b70'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#2a2420'; g.lineWidth = 3;
+  for (let k = 0; k < 7; k++) { g.beginPath(); let x = 128, y = 128; g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (Math.random() - 0.5) * 70; y += (Math.random() - 0.5) * 70; g.lineTo(x, y); } g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+})();
+const resinMat = () => new THREE.MeshStandardMaterial({ color: 0xd8891c, emissive: 0x7a3200, emissiveIntensity: 0.35, roughness: 0.2, transparent: true, opacity: 0.88 });
+const chestMat = new THREE.MeshStandardMaterial({ color: 0x585f6b, metalness: 0.9, roughness: 0.35 });
+const BOX1 = new THREE.BoxGeometry(1, 1, 1);
+const CHEST_BASE = new THREE.BoxGeometry(1.6, 0.8, 1.0), CHEST_LID = new THREE.BoxGeometry(1.64, 0.3, 1.04), SEAL_GEO = new THREE.TorusGeometry(0.22, 0.06, 8, 20);
+const CRYSTAL_GEO = new THREE.OctahedronGeometry(0.7, 0);
+
+// ---- utilidades de construção ----
+const blk = (x, y0, z, sx, sy, sz, m = stoneMat, o = {}) => addStatic(x, y0 + sy / 2, z, sx, sy, sz, null, Object.assign({ material: m }, o));
+function footprint(x, z, w, d) { // menor/maior altura do terreno sob um retângulo
+  let lo = 1e9, hi = -1e9;
+  for (let dx = -w / 2; dx <= w / 2 + 0.01; dx += 2) for (let dz = -d / 2; dz <= d / 2 + 0.01; dz += 2) { const h = H(x + dx, z + dz); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  return { lo, hi };
+}
+function pad(x, z, w, d, m = stoneMat) { // plataforma de fundação que cobre o relevo
+  const f = footprint(x, z, w, d), top = f.hi + 0.25;
+  blk(x, f.lo - 1.5, z, w, top - f.lo + 1.5, d, m); return top;
+}
+// procura determinística (espiral de Fibonacci) do ponto mais plano e livre do bioma
+function siteNear(hx, hz, biome, rad, w, test) {
+  let best = null, bs = 1e9;
+  for (let i = 0; i < 140; i++) {
+    const a = i * 2.39996, r = rad * Math.sqrt(i / 140), x = hx + Math.cos(a) * r, z = hz + Math.sin(a) * r;
+    if (WORLD.biomeAt(x, z) !== biome || inTower(x, z) || (test && !test(x, z))) continue;
+    const f = footprint(x, z, w, w);
+    let s = f.hi - f.lo + r * 0.01;
+    for (const q of FEAT.statics) if (Math.abs(q.x - x) < w / 2 + 2 + q.sx / 2 && Math.abs(q.z - z) < w / 2 + 2 + q.sz / 2) s += 6;
+    for (const g of FEAT.geysers) if (Math.hypot(g.x - x, g.z - z) < w / 2 + 8) s += 50;
+    for (const c of FEAT.camps) if (Math.hypot(c.x - x, c.z - z) < w / 2 + 12) s += 20;
+    if (s < bs) { bs = s; best = { x, z }; }
+  }
+  return best || { x: hx, z: hz };
+}
+function grate(x, y0, z, sx, sy, sz) { // grade de ferro: só a Bruma dispersa a atravessa
+  const s = addStatic(x, y0 + sy / 2, z, sx, sy, sz, null, { grate: true, invisible: true });
+  const ax = sx > sz, L = Math.max(sx, sz), n = Math.max(2, Math.round(L / 0.42));
+  const im = new THREE.InstancedMesh(BOX1, ironMat, n + 2);
+  for (let k = 0; k < n; k++) {
+    const o = -L / 2 + (k + 0.5) * L / n;
+    im.setMatrixAt(k, _gm4.makeScale(0.07, sy, 0.07).setPosition(ax ? x + o : x, y0 + sy / 2, ax ? z : z + o));
+  }
+  im.setMatrixAt(n, _gm4.makeScale(ax ? L : 0.1, 0.1, ax ? 0.1 : L).setPosition(x, y0 + 0.15, z));
+  im.setMatrixAt(n + 1, _gm4.makeScale(ax ? L : 0.1, 0.1, ax ? 0.1 : L).setPosition(x, y0 + sy - 0.15, z));
+  im.castShadow = true; scene.add(im); return s;
+}
+function addChest(x, y, z, type, shrine, rotY = 0) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; scene.add(g);
+  const base = new THREE.Mesh(CHEST_BASE, chestMat); base.position.y = 0.4; base.castShadow = true; g.add(base);
+  const lp = new THREE.Group(); lp.position.set(0, 0.8, -0.5); g.add(lp);
+  const lid = new THREE.Mesh(CHEST_LID, chestMat); lid.position.set(0, 0.15, 0.5); lid.castShadow = true; lp.add(lid);
+  const sealMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: GAME_CONFIG.elements[type].glow, emissiveIntensity: 1.4 });
+  const seal = new THREE.Mesh(SEAL_GEO, sealMat); seal.position.set(0, 0.45, 0.52); g.add(seal);
+  addStatic(x, y + 0.5, z, 1.7, 1.0, 1.7, null, { invisible: true });
+  const c = { pos: new V3(x, y + 0.9, z), type, shrine, sealed: true, open: false, lp, sealMat, t: 0, msgT: -9 };
+  SH.chests.push(c); return c;
+}
+function addCrystal(x, y, z, type) {
+  const E = GAME_CONFIG.elements[type];
+  blk(x, y - 0.6, z, 1.6, 0.6, 1.6, darkStoneMat);
+  const m = new THREE.MeshStandardMaterial({ color: E.glow, emissive: E.glow, emissiveIntensity: 0.9, metalness: 0.2, roughness: 0.15, transparent: true, opacity: 0.85 });
+  const mesh = new THREE.Mesh(CRYSTAL_GEO, m); mesh.scale.set(1, 1.8, 1); mesh.position.set(x, y + 1.3, z); scene.add(mesh);
+  SH.crystals.push({ pos: mesh.position, type, mesh, mat: m, t: Math.random() * 6 });
+}
+function addPlate(x, y, z, size, need, onPress) { // placa de pressão por tonelagem
+  const s = blk(x, y, z, size, 0.25, size, new THREE.MeshStandardMaterial({ color: 0x7c6a58, roughness: 0.6, emissive: 0xe2574c, emissiveIntensity: 0.25 }));
+  const P = { s, x, z, y: y + 0.25, h: size / 2, need, load: 0, latched: false, onPress, msgT: -9 };
+  SH.plates.push(P); return P;
+}
+function addBreakable(x, y0, z, sx, sy, sz, need, onBreak) {
+  const s = blk(x, y0, z, sx, sy, sz, crackMat);
+  Object.assign(s, { breakable: true, need, onBreak, broken: false, msgT: -9 }); SH.breakables.push(s); return s;
+}
+function addPorous(x, y0, z, sx, sy, sz) { const s = blk(x, y0, z, sx, sy, sz, porousMat); s.porous = true; SH.porous.push(s); return s; }
+function addResin(x, y0, z, sx, sy, sz, onMelt) {
+  const s = blk(x, y0, z, sx, sy, sz, resinMat(), { shadow: false });
+  const R = { s, hp: 1, onMelt, msgT: -9 }; SH.resins.push(R); return R;
+}
+function addSensor(x, y, z, onHot) {
+  const s = blk(x, y, z, 2.4, 0.2, 2.4, new THREE.MeshStandardMaterial({ color: 0x3b2a22, emissive: 0xff5a1f, emissiveIntensity: 0.15, roughness: 0.5 }));
+  const S = { s, x, z, y: y + 0.2, on: false, onHot, msgT: -9 }; SH.sensors.push(S); return S;
+}
+function addTurbine(px, py, pz, need, onSpin) { // eixo x: pás no plano y-z
+  const R = 1.7, parts = [{ c: new V3(0, 0, 0), h: new V3(0.5, 0.45, 0.45), color: 0x8a6a3a, mass: 8 }];
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+    parts.push({ c: new V3(0, c * R, s * R), h: new V3(0.12, Math.abs(c) * 1.3 + Math.abs(s) * 0.4, Math.abs(s) * 1.3 + Math.abs(c) * 0.4), color: 0xb08d57, mass: 6 });
+  }
+  const Hn = addHinge({ name: 'Turbina Antiga', pivot: new V3(px, py, pz), axis: new V3(1, 0, 0), theta: 0, min: -1e9, max: 1e9, damp: 1.1, parts });
+  Hn.wMax = 9;
+  const T = { H: Hn, acc: 0, need, done: false, onSpin, step: 0 }; SH.turbines.push(T); return T;
+}
+function addDraft(x, z, y0, h, r) { SH.drafts.push({ x, z, y0, h, r }); }
+function shrine(id, name, biome, x, y, z, label = true) {
+  const S = { id, name, biome, pos: new V3(x, y, z), spawn: new V3(x, y + 1.5, z), done: false, seen: false };
+  SH.list.push(S); if (label) addLabel(name, x, y + 9, z, 7); return S;
+}
+function solve(S, msg) {
+  if (S.done) return; S.done = true;
+  toast(`✧ Enigma resolvido: ${S.name}${msg ? ' · ' + msg : ''}`); sound.levelUp(); addTrauma(0.15);
+}
+function unseal(c) { if (!c.sealed) return; c.sealed = false; c.sealMat.emissive.setHex(0x4fd18b); }
+
+// ---- os santuários (7 enigmas em 4 biomas) ----
+const VC = GAME_CONFIG.world.volcanoCenter, CR = GAME_CONFIG.world.calderaR;
+const caldera = (x, z) => Math.hypot(x - VC[0], z - VC[1]) < CR * 0.72;
+function buildShrines() {
+  // 1 · PLANÍCIE — Ruínas do Pêndulo: alavanca antiga desperta uma argola alta (só o alcance da Bruma chega) e o baú está numa jaula de grade
+  {
+    const p = siteNear(-66, 72, 'plains', 26, 14), g = pad(p.x, p.z, 14, 14);
+    const S = shrine('pendulo', 'Ruínas do Pêndulo', 'plains', p.x, g, p.z);
+    const T = g + 22; blk(p.x, g, p.z, 9, 22, 9, stoneMat); // pilar
+    for (const [dx, dz] of [[-6, -6], [6, -6], [-6, 6]]) blk(p.x + dx, g, p.z + dz, 1.2, 4 + Math.abs(dx + dz) / 3, 1.2, stoneMat); // colunas quebradas
+    grate(p.x, T, p.z - 1.6, 3.2, 2.4, 0.12); grate(p.x, T, p.z + 1.6, 3.2, 2.4, 0.12);
+    grate(p.x - 1.6, T, p.z, 0.12, 2.4, 3.2); grate(p.x + 1.6, T, p.z, 0.12, 2.4, 3.2);
+    blk(p.x, T + 2.4, p.z, 3.6, 0.4, 3.6, darkStoneMat);
+    const chest = addChest(p.x, T, p.z, 'bruma', S);
+    const ring = addStatic(p.x + 2.8, T + 11, p.z + 2.8, 1.2, 1.2, 1.2, null, { material: steelMat() });
+    ring.mesh.material.emissive.setHex(0x222222);
+    const lev = addHinge({
+      name: 'Alavanca Antiga', pivot: new V3(p.x + 6.5, g + 0.2, p.z), axis: new V3(0, 0, 1), theta: 0.7, min: -0.75, max: 0.75, damp: 2,
+      parts: [{ c: new V3(0, 0.9, 0), h: new V3(0.09, 0.9, 0.09), color: 0x6b4a2e, mass: 3 }, { c: new V3(0, 1.85, 0), h: new V3(0.25, 0.25, 0.25), color: 0xc9a24a, mass: 2 }],
+    });
+    blk(p.x + 6.5, g, p.z, 1.4, 0.2, 1.4, darkStoneMat);
+    S.lever = lev; S.ring = ring; S.chest = chest; S.woke = false;
+    S.tick = () => {
+      if (!S.woke && lev.th < -0.35) {
+        S.woke = true; addAnchor('Argola Ancestral', ring, ring.mesh); ring.mesh.material.emissive.setHex(0x2f7dff);
+        toast('A Argola Ancestral desperta lá no alto: só o alcance da Bruma (1) chega até ela'); sound.ui(true); hint('mists');
+      }
+      if (!chest.sealed) return;
+      if (player.body.pos.distanceTo(chest.pos) < 1.9) { unseal(chest); solve(S, 'a bruma atravessou a jaula'); }
+    };
+  }
+  // 2 + 3 · DESFILADEIROS — Santuário Oculto: parede porosa (Territa), piso rachado (impacto de massa) e placa de tonelagem
+  {
+    const p = siteNear(156, -232, 'canyon', 30, 22, (x, z) => footprint(x + 5, z, 28, 18).hi < 14), B = pad(p.x + 5, p.z, 28, 18, darkStoneMat);
+    const A = shrine('oculto', 'Santuário Oculto', 'canyon', p.x, B, p.z), A2 = shrine('tonelagem', 'Câmara da Tonelagem', 'canyon', p.x, B, p.z, false);
+    A2.spawn = A.spawn; A2.seen = true; // mesma estrutura: um só ponto de retorno
+    const x = p.x, z = p.z, Hh = 9.4;
+    blk(x, B + 8.6, z, 12, 0.8, 12, darkStoneMat);                 // teto
+    blk(x, B, z + 5.5, 12, Hh, 1, stoneMat); blk(x, B, z - 5.5, 12, Hh, 1, stoneMat); // paredes N/S
+    // parede leste: inferior sólida, superior com bloco poroso no meio
+    blk(x + 5.5, B, z, 1, 4.6, 10, stoneMat);
+    blk(x + 5.5, B + 4.6, z + 3.25, 1, 4.8, 3.5, stoneMat); blk(x + 5.5, B + 4.6, z - 3.25, 1, 4.8, 3.5, stoneMat);
+    const por = addPorous(x + 5.5, B + 4.6, z, 1, 4.0, 3);
+    for (let k = 1; k <= 5; k++) blk(x + 6 + 1.6 * (6 - k) - 0.8, B, z, 1.6, 0.92 * k, 3.2, darkStoneMat); // escadaria até a fresta porosa
+    // parede oeste: portão de aço da câmara inferior
+    blk(x - 5.5, B, z + 3.25, 1, Hh, 3.5, stoneMat); blk(x - 5.5, B, z - 3.25, 1, Hh, 3.5, stoneMat); blk(x - 5.5, B + 3.6, z, 1, 5.8, 3, stoneMat);
+    const gateS = addStatic(x - 5.5, B + 1.8, z, 0.6, 3.6, 3, null, { material: steelMat() });
+    const gate = addDoor(gateS, new V3(0, 3.5, 0), 1.5);
+    const floor = addBreakable(x, B + 4.0, z, 10, 0.6, 10, 2000, () => { solve(A, 'o piso cedeu à massa da Territa'); });
+    const chest = addChest(x - 3.6, B, z + 3.4, 'territa', A2);
+    addPlate(x + 2, B, z - 2, 3, 380, () => { gate.want = 1; unseal(chest); solve(A2, 'o portão de aço se ergue'); });
+    addCrystal(x + 14.5, B + 0.6, z + 4, 'territa');
+    A.tick = () => { if (!por.hinted && player.body.pos.distanceTo(por.center) < 5) { por.hinted = true; hint('porous'); } if (!floor.broken && Math.abs(player.body.pos.x - x) < 5 && Math.abs(player.body.pos.z - z) < 5 && player.body.pos.y > B + 4) hint('crack'); };
+    A2.tick = () => {};
+  }
+  // 4 + 5 · COSTA — Ruínas Submersas: turbina (jatos da Água Marinha) abre a câmara; a esfera de aço vai para o soquete na superfície
+  {
+    const deep = (x, z) => waterAt(x, z) && H(x, z) < SEA - 9 && H(x, z) > SEA - 20;
+    const p = siteNear(200, 150, 'coast', 90, 16, deep), f = footprint(p.x - 3, p.z, 22, 14), g = f.hi + 0.25;
+    blk(p.x - 3, f.lo - 1, p.z, 22, g - f.lo + 1, 14, mat(0x6f7f80));
+    const S4 = shrine('turbina', 'Ruínas Submersas', 'coast', p.x, g, p.z), S5 = shrine('esfera', 'Soquete da Maré', 'coast', p.x + 12, SEA + 2.5, p.z);
+    const x = p.x, z = p.z, wm = mat(0x5f7476);
+    blk(x, g, z + 4.5, 10, 5, 1, wm); blk(x, g, z - 4.5, 10, 5, 1, wm); blk(x + 4.5, g, z, 1, 5, 8, wm); blk(x, g + 5, z, 10, 0.8, 10, wm);
+    blk(x - 4.5, g, z + 2.75, 1, 5, 2.5, wm); blk(x - 4.5, g, z - 2.75, 1, 5, 2.5, wm); blk(x - 4.5, g + 3.4, z, 1, 1.6, 3, wm);
+    const gate = addDoor(addStatic(x - 4.5, g + 1.7, z, 0.5, 3.4, 3, null, { material: steelMat() }), new V3(0, 3.6, 0), 1.2);
+    const sph = addMetalSphere('Esfera de Aço Selada', x + 1.5, g + 0.8, z, 0.7, 70); sph.buoy = 0.25;
+    addTurbine(x - 9, g + 3.2, z, 14, () => { gate.want = 1; solve(S4, 'a câmara submersa se abre'); });
+    blk(x - 9, g, z, 0.8, 2.75, 0.8, wm); // mancal
+    // pedestal que emerge do mar com o soquete e o baú
+    const px = x + 12, ped = SEA + 1.6, plo = footprint(px, z, 5, 5).lo; blk(px, plo - 1, z, 5, ped - plo + 1, 5, wm);
+    for (const [dx, dz] of [[-0.95, 0], [0.95, 0], [0, -0.95], [0, 0.95]]) blk(px + 1 + dx, ped, z + dz, dx ? 0.25 : 1.6, 0.35, dz ? 0.25 : 1.6, darkStoneMat);
+    const chest = addChest(px - 1.2, ped, z, 'marinha', S5, Math.PI / 2);
+    SH.sockets.push({ pos: new V3(px + 1, ped + 0.7, z), body: sph, t: 0, done: false, onFill: () => { unseal(chest); solve(S5, 'a esfera repousa no soquete'); } });
+    addCrystal(px - 1, ped + 0.6, z - 1.8, 'marinha');
+    S5.spawn.set(px, ped + 1.5, z + 1); S4.spawn = S5.spawn;
+    S4.tick = () => { if (player.body.pos.distanceTo(S4.pos) < 16) hint('turbine'); };
+    S5.tick = () => {};
+  }
+  // 6 + 7 · CALDEIRA — Altar da Resina (corrente ascendente + resina) e Forja Térmica (metal incandescente no sensor)
+  {
+    const p = siteNear(VC[0] + 18, VC[1] - 22, 'volcano', 30, 12, caldera), g = pad(p.x, p.z, 12, 12, basaltMat);
+    const S6 = shrine('resina', 'Altar da Resina', 'volcano', p.x, g, p.z);
+    const T = g + 20; blk(p.x, g, p.z, 7, 20, 7, basaltMat);
+    const chest = addChest(p.x, T, p.z, 'volcanita', S6);
+    const res = addResin(p.x, T, p.z, 2.4, 1.6, 2.4, () => { unseal(chest); solve(S6, 'a resina derreteu'); });
+    addDraft(p.x + 7.5, p.z, g, T - g + 6, 2.6);
+    blk(p.x + 7.5, g, p.z, 3, 0.4, 3, mat(0x7a2c10)); // boca da corrente (brasa)
+    S6.tick = () => {
+      const d = Math.hypot(player.body.pos.x - p.x - 7.5, player.body.pos.z - p.z);
+      if (d < 8) hint('draft');
+      if (res.hp > 0 && player.body.pos.distanceTo(res.s.center) < 4) hint('resin');
+    };
+    const q = siteNear(VC[0] - 20, VC[1] + 26, 'volcano', 30, 18, (x, z) => caldera(x, z) && Math.hypot(x - p.x, z - p.z) > 26), G = pad(q.x, q.z, 18, 18, basaltMat);
+    const S7 = shrine('forja', 'Forja Térmica', 'volcano', q.x, G, q.z);
+    const x = q.x, z = q.z;
+    blk(x, G, z - 3, 10, 6, 1, basaltMat); blk(x - 4.5, G, z + 0.5, 1, 6, 6, basaltMat); blk(x + 4.5, G, z + 0.5, 1, 6, 6, basaltMat); blk(x, G + 6, z + 0.5, 10, 0.8, 8, basaltMat);
+    blk(x - 2.6, G, z + 4, 3.8, 6, 1, basaltMat); blk(x + 2.6, G, z + 4, 3.8, 6, 1, basaltMat); blk(x, G + 3.6, z + 4, 1.4, 2.4, 1, basaltMat);
+    const door = addDoor(addStatic(x, G + 1.8, z + 4, 1.4, 3.6, 0.5, null, { material: steelMat() }), new V3(0, -3.7, 0), 1.2);
+    const chest7 = addChest(x, G, z - 0.8, 'volcanita', S7);
+    addSensor(x + 3.5, G, z + 6.6, () => { door.want = 1; unseal(chest7); solve(S7, 'o sensor térmico abriu a forja'); });
+    const ingot = addMetalBox('Lingote da Forja', x - 4.5, G + 0.6, z + 6.6, 1.2, 0.6, 0.7, 40, 0.6); ingot.heatable = true;
+    addDraft(x + 10, z + 10, G, 26, 2.4); addDraft(x - 12, z - 12, G - 1, 24, 2.4);
+    addCrystal(x - 7.5, G + 0.6, z + 7.5, 'volcanita');
+    S7.tick = () => { if (player.body.pos.distanceTo(S7.pos) < 14) hint('heatmetal'); };
+  }
+}
+buildShrines();
+buildStaticGrid(); // inclui santuários na grade espacial (dobradiças e portas viram "móveis")
+
+OBJ.splice(OBJ.length - 1, 0,
+  { t: 'Brumas · 4 formas', d: '', dd: () => `Cristais de ressonância ou essências desbloqueiam: ${STATE.unlocked.size}/4.`, done: () => STATE.unlocked.size >= 4 },
+  { t: 'Santuários · 7 enigmas', d: '', dd: () => `Planície, Desfiladeiros, Costa e Caldeira: ${SH.list.filter((s) => s.done).length}/${SH.list.length}.`, done: () => SH.list.every((s) => s.done) });
+
+// ---- atributos elementais aplicados sobre o nível de evolução ----
+function applyElementStats() {
+  const E = ELEM();
+  CFG.steelFalloff = CFG.steelRange; // a curva de força segue o nível; a Bruma só alcança mais longe
+  CFG.steelRange *= E.rangeMul; CFG.massHeavy *= E.massMul;
+  CFG.airAccel = BASE_AIR.airAccel * E.airMul; CFG.glideAccel = BASE_AIR.glideAccel * E.airMul; CFG.glideSpeed = BASE_AIR.glideSpeed * E.airMul;
+}
+const rocky = (S) => !!S && !S.metal && !S.grate && !S.hinge && !S.porous;
+function ceilingFree() {
+  if (STATE.mistType !== 'volcanita') return false;
+  return simTime - player.updraftT < 2.5 || (keys.Space && player.body.vel.y <= 0.5);
+}
+function cycleMist(dir) {
+  const own = ELEM_ORDER.filter((k) => STATE.canEquip(k));
+  if (own.length < 2) { hint('mists'); return; }
+  const i = own.indexOf(STATE.mistType);
+  equipMist(own[(i + dir + own.length) % own.length]);
+}
+
+// ---- física elemental do jogador (roda em cada subpasso, dentro de playerPreStep) ----
+function elementPreStep(b, dt, grounded, wish) {
+  const t = STATE.mistType, cond = player.mode === 'cond', now = simTime, W = GAME_CONFIG.water;
+  player.jetCd = (player.jetCd || 0) - dt;
+  // ÁGUA MARINHA: nado 3D seguindo a câmera + jatos de pressão
+  if (t === 'marinha' && cond && b.wet > 0.25) {
+    camera.getWorldDirection(_eF);
+    const iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+    _eD.copy(wish); _eD.y = iz * _eF.y * 1.5 + (keys.Space ? 0.7 : 0) - (keys.KeyQ ? 0.7 : 0);
+    if (_eD.lengthSq() > 1) _eD.normalize();
+    b.force.addScaledVector(_eD, b.mass * W.thrust);
+    if (now - player.jumpPressed < 0.12 && player.jetCd <= 0) {
+      if (iz === 0 && wish.lengthSq() < 0.01) _eF.set(0, 1, 0);
+      b.vel.addScaledVector(_eF, W.jetSpeed); player.jetCd = W.jetCd; player.jumpPressed = -9;
+      sound.jet(b.pos); stats.jets = (stats.jets || 0) + 1;
+      for (let k = 0; k < 26; k++) { _eQ.randomDirection(); ePart(b.pos.x, b.pos.y, b.pos.z, -_eF.x * 6 + _eQ.x * 2, -_eF.y * 6 + _eQ.y * 2, -_eF.z * 6 + _eQ.z * 2, 0.8 + Math.random() * 0.6, 0.14, 0.75, 0.98, 1, -3); }
+      for (const T of SH.turbines) { // o jato empurra as pás (impulso no ponto à frente)
+        _eQ.copy(b.pos).addScaledVector(_eF, 1.8);
+        if (_eQ.distanceTo(T.H.pivot) < 4.5) hingeImpulse(T.H, _eQ, _eD.copy(_eF).multiplyScalar(b.mass * W.jetSpeed * 0.45));
+      }
+    }
+  }
+  // TERRITA: tração absoluta em rocha (paredes e tetos) e fusão com rocha porosa
+  if (t === 'territa' && cond) {
+    if (now - player.lastWall < 0.1 && rocky(player.wallS)) {
+      const into = -wish.dot(player.lastWallN);
+      b.gScale = 0; player.climbing = true; player.lastClimb = now;
+      const vy = into > 0.3 ? CFG.climbSpeed * 1.3 : keys.KeyS ? -3 : 0;
+      b.vel.y += (vy - b.vel.y) * Math.min(1, 12 * dt);
+      b.force.addScaledVector(player.lastWallN, -b.mass * 12);
+    }
+    if (now - player.ceilT < 0.1 && rocky(player.ceilS) && !keys.KeyS) {
+      b.gScale = 0; b.force.y += b.mass * 14; b.vel.y = Math.max(b.vel.y, 0);
+      b.vel.x += (wish.x * CFG.walkSpeed * 0.7 - b.vel.x) * Math.min(1, 8 * dt);
+      b.vel.z += (wish.z * CFG.walkSpeed * 0.7 - b.vel.z) * Math.min(1, 8 * dt);
+      player.onCeil = now;
+    }
+    for (const S of SH.porous) if (!far(b, S.center, S.half)) { b.vel.multiplyScalar(Math.exp(-2.5 * dt)); player.fused = now; }
+  }
+  // VOLCANITA: planar segurando Espaço
+  if (t === 'volcanita' && !cond && keys.Space && b.vel.y < -2) b.vel.y += (-2 - b.vel.y) * Math.min(1, 6 * dt);
+}
+// correntes ascendentes de magma (força aplicada no subpasso de física)
+function draftForces() {
+  for (const d of SH.drafts) for (const b of bodies) {
+    if (b.asleep || b.ghost) continue;
+    const dx = b.pos.x - d.x, dz = b.pos.z - d.z, dy = b.pos.y - d.y0;
+    if (dy < -1 || dy > d.h || dx * dx + dz * dz > d.r * d.r) continue;
+    let mul = 0.12;
+    if (b.isPlayer) {
+      player.updraftT = simTime;
+      const v = STATE.mistType === 'volcanita', mist = player.mode === 'mist';
+      mul = v ? (mist ? 2.4 : 1.1) : (mist ? 0.55 : 0.25);
+    }
+    b.force.y += b.mass * GAME_CONFIG.heat.draftLift * mul * (1 - dy / d.h);
+  }
+}
+function breakHit(S, p) {
+  if (S.broken) return;
+  if (p >= S.need) {
+    S.broken = true; S.mesh.visible = false;
+    for (let k = 0; k < 70; k++) { _eQ.set((Math.random() - 0.5) * S.half.x * 2, 0, (Math.random() - 0.5) * S.half.z * 2); ePart(S.center.x + _eQ.x, S.center.y, S.center.z + _eQ.z, (Math.random() - 0.5) * 4, Math.random() * 5, (Math.random() - 0.5) * 4, 1 + Math.random(), 0.3, 0.55, 0.48, 0.4, 9); }
+    sound.impact(16, 'stone', S.center, 600); sound.shatter(S.center); addTrauma(0.7);
+    S.center.y -= 1000; toast(`A placa rachada se partiu! (${Math.round(p)} kg·m/s)`); S.onBreak && S.onBreak();
+  } else if (p > 150 && simTime - S.msgT > 2) {
+    S.msgT = simTime; toast(`A placa rachada range: ${Math.round(p)} de ${S.need} kg·m/s. Mais massa: Territa (2) + E`); hint('crack');
+  }
+}
+
+// ---- partículas elementais (vão para o mesmo InstancedMesh: 1 draw call) ----
+const EP = 420, epP = new Float32Array(EP * 3), epV = new Float32Array(EP * 3), epC = new Float32Array(EP * 3), epL = new Float32Array(EP), epM = new Float32Array(EP).fill(1), epS = new Float32Array(EP), epG = new Float32Array(EP);
+let epHead = 0, epAcc = 0;
+function ePart(x, y, z, vx, vy, vz, life, size, r, g, b, grav) {
+  const i = epHead; epHead = (epHead + 1) % EP;
+  epP[i * 3] = x; epP[i * 3 + 1] = y; epP[i * 3 + 2] = z; epV[i * 3] = vx; epV[i * 3 + 1] = vy; epV[i * 3 + 2] = vz;
+  epC[i * 3] = r; epC[i * 3 + 1] = g; epC[i * 3 + 2] = b; epL[i] = epM[i] = life; epS[i] = size; epG[i] = grav;
+}
+const ELEM_FX = { // cor, tamanho, gravidade e taxa base das partículas de cada bruma
+  bruma: [0.86, 0.9, 1, 0.12, -0.3, 10], territa: [0.55, 0.38, 0.22, 0.16, 9, 16],
+  marinha: [0.45, 0.95, 0.95, 0.11, 3, 14], volcanita: [1, 0.48, 0.12, 0.13, -2.2, 18],
+};
+function emitElementFx(dt) {
+  const b = player.body, E = ELEM(), fx = ELEM_FX[STATE.mistType], sp = b.vel.length();
+  epAcc += fx[5] * E.particles * (player.mode === 'mist' ? 2 : 1) * (1 + sp / 10) * dt;
+  while (epAcc >= 1) {
+    epAcc -= 1; _eQ.randomDirection().multiplyScalar(player.radius * (0.6 + Math.random() * 0.6));
+    const wet = STATE.mistType === 'marinha' && b.wet > 0.3;
+    ePart(b.pos.x + _eQ.x, b.pos.y + _eQ.y, b.pos.z + _eQ.z, _eQ.x * 0.6 - b.vel.x * 0.05, _eQ.y * 0.6, _eQ.z * 0.6 - b.vel.z * 0.05,
+      0.6 + Math.random() * 0.8, fx[3] * (0.7 + Math.random() * 0.6), fx[0], fx[1], fx[2], wet ? -4 : fx[4]);
+  }
+  for (const d of SH.drafts) if (Math.abs(d.x - b.pos.x) + Math.abs(d.z - b.pos.z) < 160 && Math.random() < 30 * dt) {
+    const a = Math.random() * 6.283, r = Math.random() * d.r;
+    ePart(d.x + Math.cos(a) * r, d.y0 + 0.5, d.z + Math.sin(a) * r, 0, 4 + Math.random() * 3, 0, d.h / 6, 0.14, 1, 0.42 + Math.random() * 0.2, 0.1, -1.2);
+  }
+  for (let i = 0; i < EP; i++) if (epL[i] > 0) {
+    epL[i] -= dt; epV[i * 3 + 1] -= epG[i] * dt;
+    epP[i * 3] += epV[i * 3] * dt; epP[i * 3 + 1] += epV[i * 3 + 1] * dt; epP[i * 3 + 2] += epV[i * 3 + 2] * dt;
+  }
+}
+function flushElem() {
+  for (let i = 0; i < EP; i++) if (epL[i] > 0) {
+    const f = epL[i] / epM[i];
+    pPush(epP[i * 3], epP[i * 3 + 1], epP[i * 3 + 2], epS[i], epC[i * 3], epC[i * 3 + 1], epC[i * 3 + 2], 0.85 * Math.min(1, f * 2.5));
+  }
+}
+
+// ---- lógica por quadro: calor, água, metais, selos, enigmas ----
+let elemMsgT = -9;
+function updateElements(dt) {
+  const b = player.body, p = b.pos, t = STATE.mistType, Hc = GAME_CONFIG.heat;
+  const regen = player.mode === 'cond' && player.massMode === 'base' ? CFG.coh.regen : 0;
+  // calor da Caldeira: dissolve qualquer bruma menos a Volcanita
+  STATE.hot = Math.hypot(p.x - VC[0], p.z - VC[1]) < CR * 0.95 && player.altitude < 14;
+  if (STATE.hot && t !== 'volcanita') { player.cohesion -= (Hc.drain + regen) * dt; hint('heat'); if (Math.random() < 12 * dt) ePart(p.x, p.y - 0.4, p.z, 0, 2, 0, 0.6, 0.18, 1, 0.3, 0.05, -2); }
+  // água: a bruma comum perde coesão; a Água Marinha se fortalece
+  if (b.wet > 0.3) {
+    if (t !== 'marinha') { player.cohesion -= (GAME_CONFIG.water.cohesionDrain + regen) * dt; hint('water2'); }
+    else player.cohesion = Math.min(100, player.cohesion + 8 * dt);
+  }
+  if (player.cohesion <= 0 && !fallen) { toast('Sua bruma se dissolveu! De volta ao ponto de retorno'); respawn(); }
+  player.cohesion = clamp(player.cohesion, 0, 100);
+  if (simTime - player.lastWall < 0.2 && player.wallS && player.wallS.grate && player.mode === 'mist' && t !== 'bruma' && simTime - elemMsgT > 3) { elemMsgT = simTime; toast('Só a Bruma (1) dispersa flui pelas grades'); }
+  // metais: a Volcanita superaquece o que puxa, empurra ou agarra
+  const st = player.steel;
+  for (const m of metals) {
+    if (!m.body) continue;
+    let h = m.heat || 0;
+    if (t === 'volcanita') {
+      if (st.target === m && st.power > 0) h += Hc.steelRate * st.power * dt;
+      for (const a of arms) if (a.state === 'hold' && a.kind === 'body' && a.body === m.body) h += Hc.armRate * dt;
+    }
+    h -= (m.body.wet > 0.2 ? 0.6 : Hc.cool) * dt;
+    m.heat = clamp(h, 0, 1);
+    if (m.heat > 0.6 && m.body.enemy && !m.body.enemy.dead) { hurtEnemy(m.body.enemy, 10 * dt, 'calor'); if (Math.random() < 10 * dt) ePart(m.body.pos.x, m.body.pos.y + 0.5, m.body.pos.z, 0, 2, 0, 0.5, 0.15, 1, 0.5, 0.1, -1); }
+    if (m.heat > 0.5 && Math.random() < 20 * m.heat * dt) ePart(m.body.pos.x + (Math.random() - 0.5), m.body.pos.y + 0.3, m.body.pos.z + (Math.random() - 0.5), 0, 1.5, 0, 0.6, 0.1, 1, 0.55, 0.15, -0.5);
+  }
+  // cristais de ressonância
+  for (const c of SH.crystals) {
+    c.t += dt; c.mesh.rotation.y += dt * 0.8; c.mesh.position.y += Math.sin(c.t * 2) * 0.004;
+    const near = p.distanceTo(c.pos);
+    c.mat.emissiveIntensity = 0.7 + 0.3 * Math.sin(c.t * 3) + (st.power > 0 && near < 30 ? 0.8 : 0);
+    if (near < 3.2 && !STATE.unlocked.has(c.type)) {
+      STATE.unlock(c.type); const E = GAME_CONFIG.elements[c.type];
+      toast(`Cristal de Ressonância: ${E.name} desbloqueada · tecla ${E.key} ou roda`); sound.chime(c.type); addTrauma(0.2); hint('mists');
+      for (let k = 0; k < 40; k++) { _eQ.randomDirection(); ePart(c.pos.x, c.pos.y, c.pos.z, _eQ.x * 5, _eQ.y * 5, _eQ.z * 5, 1.2, 0.2, ((E.glow >> 16) & 255) / 255, ((E.glow >> 8) & 255) / 255, (E.glow & 255) / 255, 0); }
+    }
+  }
+  // baús selados
+  for (const c of SH.chests) {
+    if (c.open) { c.t = Math.min(1, c.t + dt * 1.5); c.lp.rotation.x = -1.9 * (1 - (1 - c.t) ** 3); continue; }
+    if (p.distanceTo(c.pos) > 2.6) continue;
+    if (c.sealed) { if (simTime - c.msgT > 4) { c.msgT = simTime; toast(`Baú selado · ${c.shrine.name}: resolva o enigma para romper o selo`); hint('chest'); } continue; }
+    c.open = true; STATE.relics = (STATE.relics || 0) + 1;
+    toast(`Baú aberto · relíquia ${STATE.relics}/${SH.chests.length}: essência de ${GAME_CONFIG.elements[c.type].name}`);
+    sound.chime(c.type); spawnEssence(_eQ.copy(c.pos).add(_eD.set(0, 1.2, 0)), false, c.type);
+  }
+  // placas de tonelagem
+  for (const P of SH.plates) {
+    let load = 0;
+    for (const o of bodies) {
+      if (o.ghost) continue;
+      const hx = o.shape === 'sphere' ? o.r * 0.7 : o.half.x, hz = o.shape === 'sphere' ? o.r * 0.7 : o.half.z, hy = o.shape === 'sphere' ? o.r : o.half.y;
+      if (Math.abs(o.pos.x - P.x) > P.h + hx || Math.abs(o.pos.z - P.z) > P.h + hz) continue;
+      const bot = o.pos.y - hy - P.y; if (bot > -0.1 && bot < 0.4) load += o.mass;
+    }
+    P.load = load;
+    if (!P.latched && load > 20 && simTime - P.msgT > 1.5) { P.msgT = simTime; toast(`Placa de tonelagem: ${Math.round(load)} / ${P.need} kg${load < P.need ? ' · Territa (2) + E' : ''}`); }
+    if (!P.latched && load >= P.need) { P.latched = true; P.s.mesh.material.emissive.setHex(0x4fd18b); P.s.mesh.position.y -= 0.1; sound.ui(true); P.onPress(); }
+  }
+  // resina vulcânica: derrete com o calor da Volcanita ou de metal incandescente
+  for (const R of SH.resins) {
+    if (R.hp <= 0) continue;
+    let heat = 0;
+    closestOnBox(p, R.s.center, R.s.half, _eQ);
+    const touch = _eQ.distanceTo(p) < player.radius + 0.7;
+    if (t === 'volcanita' && touch) heat += Hc.resinTouch;
+    if (t === 'volcanita') for (const a of arms) if (a.state === 'hold') { armWorldPoint(a, _eD); closestOnBox(_eD, R.s.center, R.s.half, _eQ); if (_eQ.distanceTo(_eD) < 0.6) heat += Hc.resinArm; }
+    for (const m of metals) if (m.body && m.heat > 0.5) { closestOnBox(m.body.pos, R.s.center, R.s.half, _eQ); if (_eQ.distanceTo(m.body.pos) < m.body.bound + 0.6) heat += m.heat * 0.6; }
+    if (touch && t !== 'volcanita' && simTime - R.msgT > 4) { R.msgT = simTime; toast('Resina vulcânica: só o calor da Volcanita (4) a derrete'); }
+    if (heat > 0) {
+      R.hp -= heat * dt; R.s.mesh.material.opacity = 0.25 + 0.63 * R.hp; R.s.mesh.material.emissiveIntensity = 0.35 + 1.4 * (1 - R.hp);
+      R.s.mesh.scale.y = 0.3 + 0.7 * R.hp; R.s.mesh.position.y = R.s.center.y - R.s.half.y * (1 - R.s.mesh.scale.y);
+      if (Math.random() < 30 * dt) ePart(R.s.center.x + (Math.random() - 0.5) * 2, R.s.center.y + R.s.half.y, R.s.center.z + (Math.random() - 0.5) * 2, 0, 1.5, 0, 0.8, 0.2, 0.9, 0.9, 0.9, -1);
+      sound.sizzle(R.s.center);
+      if (R.hp <= 0) { R.s.mesh.visible = false; R.s.center.y -= 1000; R.onMelt(); }
+    }
+  }
+  // sensores térmicos
+  for (const S of SH.sensors) {
+    if (S.on) continue;
+    for (const m of metals) {
+      if (!m.body) continue;
+      const o = m.body;
+      if (Math.abs(o.pos.x - S.x) > 1.6 || Math.abs(o.pos.z - S.z) > 1.6 || o.pos.y - S.y > 2 || o.pos.y < S.y - 0.5) continue;
+      if (m.heat >= GAME_CONFIG.heat.hot) { S.on = true; S.s.mesh.material.emissiveIntensity = 1.5; S.onHot(); break; }
+      if (simTime - S.msgT > 3) { S.msgT = simTime; toast(`Sensor térmico: o metal está frio (${Math.round((m.heat || 0) * 100)}%) · aqueça-o com a Volcanita (4)`); }
+    }
+  }
+  // turbinas
+  for (const T of SH.turbines) {
+    if (T.done) continue;
+    if (Math.abs(T.H.w) > 0.6) T.acc += Math.abs(T.H.w) * dt;
+    const step = Math.floor(T.acc / T.need * 4);
+    if (step > T.step && step < 4) { T.step = step; toast(`Turbina antiga girando · ${step * 25}%`); }
+    if (T.acc >= T.need) { T.done = true; T.onSpin(); }
+  }
+  // soquetes
+  for (const K of SH.sockets) {
+    if (K.done) continue;
+    if (K.body.pos.distanceTo(K.pos) < 1.3) { K.t += dt; if (K.t > 0.6) { K.done = true; K.onFill(); } } else K.t = 0;
+  }
+  // santuários: ponto de retorno e dicas
+  if (inTower(p.x, p.z) || (Math.abs(p.x) < 46 && Math.abs(p.z) < 46)) useWorldCp = false;
+  for (const S of SH.list) {
+    S.tick && S.tick();
+    if (S.hidden || p.distanceTo(S.pos) > 26) continue;
+    if (worldCp !== S.spawn) { worldCp = S.spawn; useWorldCp = true; if (!S.seen) { S.seen = true; toast(`Santuário descoberto: ${S.name} · ponto de retorno salvo`); hint('chest'); } }
+  }
+  emitElementFx(dt);
+}
+// brilho laranja dos metais aquecidos (depois do brilho azul das linhas de aço)
+function updateHeatGlow() {
+  for (const m of metals) {
+    if (!m.body || !(m.heat > 0.01) || !m.mat || !m.mat.emissive) { if (m._hot) { m.mat.emissive.setHex(0x2f7dff); m._hot = false; } continue; }
+    const h = m.heat; m._hot = true;
+    m.mat.emissive.setRGB(0.18 + 0.82 * h, 0.49 - 0.15 * h, 1 - 0.95 * h);
+    m.mat.emissiveIntensity = Math.max(m.mat.emissiveIntensity, h * 1.6);
+  }
+}
+// marcadores dos santuários na bússola
+function updateShrineCompass() {
+  if (!cmp.el) return;
+  if (!cmp.shr) cmp.shr = SH.list.map(() => { const s = document.createElement('span'); s.className = 'mk shrine'; cmp.el.appendChild(s); return s; });
+  const p = player.body.pos; let bestI = -1, bd = 1e9;
+  SH.list.forEach((S, i) => { if (!S.done && !S.hidden) { const d = Math.hypot(S.pos.x - p.x, S.pos.z - p.z); if (d < bd) { bd = d; bestI = i; } } });
+  SH.list.forEach((S, i) => {
+    const s = cmp.shr[i];
+    if (S.done || S.hidden) { s.style.display = 'none'; return; }
+    placeCmp(s, bearing(S.pos.x - p.x, S.pos.z - p.z));
+    s.textContent = i === bestI ? `✧ ${S.name} ${Math.round(bd)} m` : '✧';
+  });
+}
 const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function updateCourse(dt) {
   updateButtons();
@@ -1668,6 +2190,8 @@ function playerPreStep(dt) {
     b.force.addScaledVector(player.tentDir, b.mass * 5);
   }
 
+  elementPreStep(b, dt, grounded, wish); // Etapa 6: física exclusiva da bruma equipada
+
   // Salto / impulso de bruma (com buffer de entrada)
   if (now - player.jumpPressed < 0.12) {
     if (cond) {
@@ -1686,7 +2210,7 @@ function playerPreStep(dt) {
   player.burstCd -= dt;
 
   // Teto da bruma: acima de 6 m a coesão se rompe e uma força puxa para baixo
-  if (!cond) {
+  if (!cond && !ceilingFree()) { // Volcanita em correntes térmicas ignora o teto
     const ex = player.altitude - CFG.mistCeiling;
     if (ex > 0) {
       b.force.y -= b.mass * (15 + 90 * ex);
@@ -1705,7 +2229,7 @@ function playerPreStep(dt) {
     _d.subVectors(p, b.pos);
     const dist = Math.max(_d.length(), 1e-4);
     _d.multiplyScalar(1 / dist);
-    const fall = clamp(1 - 0.6 * (dist / CFG.steelRange) ** 2, 0.2, 1);
+    const fall = clamp(1 - 0.6 * (dist / (CFG.steelFalloff || CFG.steelRange)) ** 2, 0.2, 1);
     const F = CFG.steelForce * st.power * fall;
     const s = st.dir; // +1 empurra (afasta), -1 puxa (aproxima)
     b.force.addScaledVector(_d, -s * F);           // reação no jogador
@@ -1774,7 +2298,7 @@ function updateModeAndMass(dt) {
   // Coesão
   const c = CFG.coh;
   let dc;
-  if (player.mode === 'mist') dc = -c.mistDrain - (player.altitude > CFG.mistCeiling ? c.capDrain : 0);
+  if (player.mode === 'mist') dc = -c.mistDrain - (player.altitude > CFG.mistCeiling && !ceilingFree() ? c.capDrain : 0);
   else if (player.massMode !== 'base') dc = -c.massDrain;
   else dc = c.regen;
   player.cohesion = clamp(player.cohesion + dc * dt, 0, 100);
@@ -1788,10 +2312,10 @@ function updateAltitude() {
 }
 
 function respawn() {
-  const b = player.body, cp = CHECKPOINTS[cpIndex].pos;
+  const b = player.body, cp = useWorldCp && worldCp ? worldCp : CHECKPOINTS[cpIndex].pos;
   if (fallen) { fallen = false; ui.fall.classList.remove('on'); }
   sound.respawn();
-  toast(`Fase reiniciada: ${CHECKPOINTS[cpIndex].name} · Nível ${evo.level} preservado`);
+  toast(`Fase reiniciada: ${useWorldCp && worldCp ? 'santuário' : CHECKPOINTS[cpIndex].name} · Nível ${evo.level} preservado`);
   b.pos.copy(cp); b.prev.copy(cp); b.vel.set(0, 0, 0);
   player.cohesion = 100; player.steel.locked = false; player.steel.target = null;
   camState.target.copy(cp); camState.vel.set(0, 0, 0);
@@ -2336,7 +2860,7 @@ const trail = new THREE.Points(trGeo, trMat);
 trail.frustumCulled = false; scene.add(trail);
 function updateTrail(dt, core, vel) {
   const sp = playing ? vel.length() : 0;
-  trAcc += Math.max(0, sp - 8) * 12 * dt; // emissão proporcional ao excesso de velocidade
+  trAcc += Math.max(0, sp - 8) * 12 * ELEM().particles * dt; // emissão proporcional ao excesso de velocidade
   while (trAcc >= 1) {
     trAcc -= 1;
     const i = trHead; trHead = (trHead + 1) % TRAIL;
@@ -2426,7 +2950,7 @@ function makeEnemy(type, x, groundY, z, wps, opts = {}) {
   const first = wps[0];
   const e = {
     type, T, body, group, torso, head, eye, cone, icon, hpBg, hpFill, legs, shield, armorMat,
-    tag: opts.tag || 'torre', element: opts.element || 'cinzenta', drown: 0,
+    tag: opts.tag || 'torre', element: opts.element || 'bruma', drown: 0,
     hp: T.hp, yaw: Math.atan2(first[0] - x, first[1] - z), state: 'patrol',
     wps: wps.map((w) => new V3(w[0], 0, w[1])), wp: 0, wait: 0, aware: 0, lastSeen: new V3(), lostT: 0,
     stun: 0, offBal: 0, atkT: 0, atkHit: false, thrust: 0, invT: 0, flash: 0, hpShow: 0, braced: false, seen: false,
@@ -2742,6 +3266,7 @@ function applyLevel(lv, announce) {
   evo.level = lv; evo.arms = L.arms; evo.tentCap = L.tent; evo.tentReach = L.tentReach; evo.aura = L.aura;
   Object.assign(CFG, { armReach: L.armReach, armMaxForce: L.armForce, mistCeiling: L.ceiling, steelRange: L.range, steelForce: L.steel, massHeavy: L.heavy });
   CFG.steelForce *= ELEM().steelMul; // atributo elemental da bruma equipada
+  applyElementStats();
   CFG.cond.mass = L.mass; player.scale = L.scale;
   if (announce) {
     levelBanner(`Nível ${lv} · ${L.name}`, L.mut);
@@ -2758,7 +3283,7 @@ function checkLevel() {
 // Essência: orbe que flutua onde o inimigo caiu e é atraído pelo núcleo
 const ESS_LIGHTS = [0, 1, 2].map(() => { const L = new THREE.PointLight(0x7fa8ff, 0, 6, 2); scene.add(L); return L; });
 const essMat = new THREE.SpriteMaterial({ map: dotTexture(), color: 0x6f9cff, transparent: true, depthWrite: false });
-function spawnEssence(at, instant, type = 'cinzenta') {
+function spawnEssence(at, instant, type = 'bruma') {
   const s = new THREE.Sprite(essMat); s.position.copy(at); scene.add(s);
   let L = null;
   for (const l of ESS_LIGHTS) if (!l.userData.busy) { L = l; l.userData.busy = true; break; }
@@ -2782,9 +3307,9 @@ function updateEssences(dt, core) {
     }
   }
 }
-function absorbEssence(type = 'cinzenta') {
+function absorbEssence(type = 'bruma') {
   STATE.addEssence(type);
-  if (type !== 'cinzenta') hint('element');
+  if (type !== 'bruma') hint('element');
   evo.points++; evo.kills++; stats.absorbed++;
   sound.absorb();
   player.cohesion = Math.min(100, player.cohesion + 35);
@@ -3308,6 +3833,7 @@ function hint(key) {
 let started = false, fallen = false, fallT = 0, summaryOpen = false, summaryDone = false, topToast = false;
 const fallPos = new V3();
 // estado repassado ao motor de áudio (objeto reutilizado)
+const elemSnd = { speed: 0, wet: false, mist: 0 };
 const sndState = { speed: 0, mist: 0, overCap: 0, mass: 50, grounded: true, steelPower: 0, steelDir: 1, steelF: 0, steelDist: 0, steelRange: 32, hasTarget: false };
 const _orbitC = new V3(4, 2, -6);
 function orbitCamera(now) { // câmera da tela inicial: órbita lenta pela arena
@@ -3438,6 +3964,7 @@ function flushParticles(now) {
   if (flow.visible) { c = flow.material.color; const a = flow.material.opacity; for (let i = 0; i < FLOWN; i++) pPush(flowPos[i * 3], flowPos[i * 3 + 1], flowPos[i * 3 + 2], 0.16, c.r, c.g, c.b, a); }
   // vapor
   for (let i = 0; i < STEAM; i++) if (stL[i] > 0) { const f = stL[i] / stM[i]; pPush(stP[i * 3], stP[i * 3 + 1], stP[i * 3 + 2], 0.7 + 3.2 * (1 - f), 0.95, 0.95, 0.95, 0.42 * f * Math.min(1, (1 - f) * 8)); }
+  flushElem(); // Etapa 6: partículas elementais
   // ambiente do bioma
   const cp = camera.position, t = now / 1000;
   WORLD.weights(cp.x, cp.z, ambW);
@@ -3489,12 +4016,14 @@ function applyMistLook() {
   const E = ELEM();
   bodyMat.color.setHex(E.color); bodyMat.emissive.setHex(E.glow);
   tentMat.color.setHex(E.color); armMat.color.setHex(E.color); armMat.emissive.setHex(E.glow);
+  trMat.uniforms.uColor.value.setHex(E.trail);
 }
 function equipMist(type) {
-  if (!STATE.canEquip(type)) { toast(`${GAME_CONFIG.elements[type].name}: absorva uma essência desse bioma primeiro`); return; }
+  if (!STATE.canEquip(type)) { toast(`${GAME_CONFIG.elements[type].name}: encontre o cristal de ressonância do bioma ou absorva uma essência de lá`); return; }
   if (STATE.mistType === type) return;
   STATE.mistType = type; applyLevel(evo.level, false); applyMistLook();
-  const E = ELEM(); toast(`${E.name} equipada · ${E.desc}`); sound.ui(true); smokePuff();
+  const E = ELEM(); toast(`${E.name} equipada · ${E.desc}`); sound.chime(type); smokePuff();
+  if (type !== 'bruma' && player.mode === 'mist' && STATE.mistType !== 'bruma') hint('grate');
 }
 
 // Bússola: pontos cardeais, a Torre e os inimigos vivos mais próximos
@@ -3559,6 +4088,62 @@ function updateSleep() {
   const p = player.body.pos, R2 = CFG.sleepRadius * CFG.sleepRadius;
   for (const b of bodies) b.asleep = !b.isPlayer && b.pos.distanceToSquared(p) > R2;
 }
+
+// ---- Etapa 6: vozes elementais (mesmo motor procedural) ----
+SoundEngine.prototype.jet = function (pos) {
+  if (!this.ready || !this.canPlay('jet', 0.1)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  const f = this.burst(out, t, 0.5, 0.45, 'bandpass', 500, 1.2); f.frequency.exponentialRampToValueAtTime(2600, t + 0.3);
+  for (let k = 0; k < 6; k++) this.tone(out, t + 0.04 * k + Math.random() * 0.05, 'sine', 400 + Math.random() * 700, 1300 + Math.random() * 800, 0.05, 0.004, 0.07);
+};
+SoundEngine.prototype.shatter = function (pos) {
+  if (!this.ready) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.burst(out, t, 0.9, 0.7, 'lowpass', 900, 0.7);
+  for (let k = 0; k < 10; k++) this.burst(out, t + 0.05 + Math.random() * 0.5, 0.05, 0.15, 'bandpass', 1200 + Math.random() * 2500, 3);
+};
+SoundEngine.prototype.sizzle = function (pos) {
+  if (!this.ready || !this.canPlay('sizzle', 0.09)) return;
+  this.burst(this.spatial(pos), this.ctx.currentTime, 0.12, 0.08, 'highpass', 4000 + Math.random() * 3000, 0.8);
+};
+SoundEngine.prototype.chime = function (type) {
+  if (!this.ready) return;
+  const t = this.ctx.currentTime, base = { bruma: 392, territa: 196, marinha: 330, volcanita: 262 }[type] || 330;
+  const wave = { bruma: 'sine', territa: 'triangle', marinha: 'sine', volcanita: 'sawtooth' }[type] || 'sine';
+  [1, 1.25, 1.5, 2].forEach((m, i) => this.tone(this.master, t + i * 0.07, wave, base * m, base * m * (type === 'marinha' ? 0.97 : 1), wave === 'sawtooth' ? 0.04 : 0.09, 0.01, 1.2));
+};
+// camada contínua da bruma equipada: prata (assobio), pedra (rumor), água (bolhas), brasa (estalos)
+SoundEngine.prototype.elemTick = function (dt, s) {
+  if (!this.ready) return;
+  if (!this.eG) {
+    this.eF = this.ctx.createBiquadFilter(); this.eF.type = 'bandpass'; this.eG = this.gain(0); this.eT = 0;
+    this.loop(this.brown).connect(this.eF).connect(this.eG).connect(this.master);
+  }
+  const t = STATE.mistType, now = this.ctx.currentTime, sp = clamp(s.speed / 20, 0, 1);
+  if (t === 'territa') { this.set(this.eF.frequency, 60 + 110 * sp); this.set(this.eF.Q, 0.7); this.set(this.eG.gain, 0.06 + 0.3 * sp); }
+  else if (t === 'marinha') {
+    this.set(this.eF.frequency, 520 + 260 * Math.sin(now * 9) + 300 * sp); this.set(this.eF.Q, 4); this.set(this.eG.gain, (s.wet ? 0.25 : 0.04) + 0.12 * sp);
+    this.eT -= dt; if (s.wet && this.eT <= 0) { this.eT = 0.08 + Math.random() * 0.3; this.tone(this.master, now, 'sine', 300 + Math.random() * 500, 900 + Math.random() * 600, 0.03, 0.003, 0.05); }
+  } else if (t === 'volcanita') {
+    this.set(this.eF.frequency, 900); this.set(this.eF.Q, 0.5); this.set(this.eG.gain, 0.02 + 0.06 * sp);
+    this.eT -= dt; if (this.eT <= 0) { this.eT = 0.04 + Math.random() * 0.25; this.burst(this.master, now, 0.015, 0.03 + 0.05 * Math.random(), 'highpass', 2500 + Math.random() * 4000, 1); }
+  } else { this.set(this.eF.frequency, 3200 + 1400 * sp); this.set(this.eF.Q, 9); this.set(this.eG.gain, 0.01 + 0.05 * sp * s.mist); }
+};
+Object.assign(HINTS, {
+  element: ['Nova bruma', 'Cada bioma guarda uma forma: <kbd>1</kbd> Bruma · <kbd>2</kbd> Territa · <kbd>3</kbd> Água Marinha · <kbd>4</kbd> Volcanita, ou a <kbd>roda</kbd> do mouse.'],
+  mists: ['Brumas elementais', '<kbd>1</kbd> Bruma (alcance e voo) · <kbd>2</kbd> Territa (rocha, massa ×3) · <kbd>3</kbd> Água Marinha (nado, jatos) · <kbd>4</kbd> Volcanita (calor, correntes). Alterne com a <kbd>roda</kbd>.'],
+  grate: ['Grade', 'Segure <kbd>Shift</kbd> para dispersar e fluir pelas frestas. Só a <b>Bruma</b> (<kbd>1</kbd>) é fina o bastante.'],
+  heat: ['Calor da Caldeira', 'O calor dissolve a coesão. Só a <b>Volcanita</b> (<kbd>4</kbd>) é imune.'],
+  water2: ['Água', 'A bruma comum perde coesão na água. A <b>Água Marinha</b> (<kbd>3</kbd>) nada em 3D (câmera + <kbd>W</kbd>, <kbd>Espaço</kbd> sobe, <kbd>Q</kbd> desce) e dispara jatos com <kbd>Espaço</kbd>.'],
+  porous: ['Rocha porosa', 'Condensada como <b>Territa</b> (<kbd>2</kbd>), a bruma se funde à rocha porosa e a atravessa. Ela também escala paredes e tetos de pedra.'],
+  crack: ['Placa rachada', 'Salte e caia sobre ela segurando <kbd>E</kbd> como <b>Territa</b>: massa ×3 (p = m·v).'],
+  resin: ['Resina vulcânica', 'Só o calor a derrete: encoste ou agarre com a <b>Volcanita</b> (<kbd>4</kbd>), ou traga metal incandescente.'],
+  heatmetal: ['Metal incandescente', 'Como <b>Volcanita</b>, puxar, empurrar ou agarrar um metal o aquece até brilhar laranja. Sensores térmicos exigem metal quente.'],
+  turbine: ['Turbina antiga', 'Gire as pás com jatos de <b>Água Marinha</b> (<kbd>Espaço</kbd> submerso, mire de lado nas pás) ou puxando-as com os braços.'],
+  draft: ['Corrente ascendente', 'Dispersa (<kbd>Shift</kbd>) dentro da coluna, a <b>Volcanita</b> sobe muito acima do teto. Segure <kbd>Espaço</kbd> para planar.'],
+  chest: ['Santuário', 'Cada santuário guarda um baú selado. Resolva o enigma (combine aço e as 4 brumas) para romper o selo.'],
+});
+
 /* =====================================================================
    9. CÂMERA EM 3ª PESSOA
    ===================================================================== */
@@ -3637,9 +4222,12 @@ addEventListener('mouseup', (e) => {
   if (e.button === 0) { mouse.left = false; if (mouse.mode[0] === 'arm' && mouse.armIdx[0] >= 0) releaseArm(mouse.armIdx[0]); }
   if (e.button === 2) { mouse.right = false; if (mouse.mode[1] === 'arm' && mouse.armIdx[1] >= 0) releaseArm(mouse.armIdx[1]); }
 });
+let wheelT = 0;
 addEventListener('wheel', (e) => {
   if (!playing) return;
-  armLen = clamp(armLen + Math.sign(e.deltaY) * 0.4, CFG.armLenMin, CFG.armLenMax);
+  // braço agarrado ou modo braços: a roda muda o comprimento; senão alterna a bruma
+  if (grabMode || arms.some((a) => a.state === 'hold' || a.state === 'shoot')) armLen = clamp(armLen + Math.sign(e.deltaY) * 0.4, CFG.armLenMin, CFG.armLenMax);
+  else if (performance.now() - wheelT > 180) { wheelT = performance.now(); cycleMist(Math.sign(e.deltaY)); }
 }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
@@ -3739,7 +4327,7 @@ function updateHUD() {
   else if (player.body.wet && player.mode === 'cond') ui.stateV.textContent = 'Na água';
   mistItems.forEach((el) => { const k = el.dataset.k, n = STATE.inventory.essences[k]; el.classList.toggle('own', STATE.canEquip(k)); el.classList.toggle('on', STATE.mistType === k); el.title = `${n} essência(s)`; });
   OBJ.forEach((o, i) => { if (o.dd) objItems[i].querySelector('span').textContent = o.dd(); });
-  if (started) updateCompass();
+  if (started) { updateCompass(); updateShrineCompass(); }
 }
 function levelBanner(title, text) {
   ui.lvTitle.textContent = title; ui.lvText.textContent = text;
@@ -3825,6 +4413,7 @@ function frame(now) {
       else if (!topToast) { topToast = true; toast(`Topo alcançado! Restam ${alive} guardiões da Torre (Pátio e salas)`); }
     }
     updateBiome(dt);
+    updateElements(dt); // Etapa 6: calor, água, metais, selos e enigmas
     for (const b of bodies) if (!b.isPlayer && !b.enemy && (b.pos.y < -45 || (b.pos.y < -10 && inTower(b.pos.x, b.pos.z)))) {
       if (b.weapon) { b.ghost = true; b.vel.set(0, 0, 0); continue; } // lança perdida no abismo
       b.pos.copy(b.home); b.prev.copy(b.home); b.vel.set(0, 0, 0);
@@ -3855,6 +4444,7 @@ function frame(now) {
   const near = player.mode === 'mist' ? clamp(1 - Math.abs(player.altitude - CFG.mistCeiling) / 3, 0, 1) : 0;
   capRing.material.opacity += (near * 0.6 - capRing.material.opacity) * Math.min(1, 8 * dt);
   updateSteam(dt);
+  updateHeatGlow();
   flushParticles(now); // todas as partículas: 1 draw call
   if (waterMat) waterMat.opacity = 0.7 + 0.04 * Math.sin(now / 900);
   if (terrainMesh.material.userData.sh) terrainMesh.material.userData.sh.uniforms.uTime.value = now / 1000;
@@ -3870,6 +4460,7 @@ function frame(now) {
     sndState.steelPower = playing ? st.power : 0; sndState.steelDir = st.dir || 1; sndState.steelF = st.F;
     sndState.steelDist = st.target ? st.target.dist : 0; sndState.steelRange = CFG.steelRange; sndState.hasTarget = playing && !!st.target;
     sound.update(dt, sndState);
+    elemSnd.speed = sndState.speed; elemSnd.wet = b.wet > 0.3; elemSnd.mist = mistT; sound.elemTick(dt, elemSnd);
   }
   hudT -= dt;
   if (hudT <= 0) { hudT = 1 / 30; updateHUD(); } // HUD (DOM) a 30 Hz basta
@@ -3886,7 +4477,7 @@ addEventListener('resize', onResize); onResize();
 window.BRUMA = { STATE, GAME_CONFIG, WORLD, FIELD, FEAT, H, geysers, equipMist, get parts() { return PARTS.count; }, player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
   enemies, evo, essences, sound, stats, showSummary, get trauma() { return trauma; }, get fallen() { return fallen; }, startPlay, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
-  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, mouse, get playing() { return playing; } };
+  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; } };
 applyLevel(1, false);
 $('goBtn').addEventListener('click', startPlay);
 document.getElementById('goBtn').textContent = 'JOGAR';
