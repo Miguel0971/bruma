@@ -44,6 +44,8 @@ Outros parâmetros de URL:
 | N | ciclo dia/noite acelerado · dia fixo · noite fixa |
 | B | qualidade gráfica: Alta (bloom, resolução total) / Leve |
 | M | som ligado / mudo |
+| Z | Tempestade de Dissipação: liga / desliga (também no menu) |
+| V ou clique no minimapa | zoom do minimapa (70 · 140 · 280 m) |
 | Esc | pausa (volume, tremor de tela, controles) |
 
 ## Etapas
@@ -203,5 +205,39 @@ Outros parâmetros de URL:
     - lançamento do ragdoll limitado a 22 m/s, fragmentos a 18 m/s e giro a 25 rad/s;
     - corpos com NaN voltam à origem, e nada sai dos limites (±330 m) nem passa do teto de 400 m.
   - **Limitação:** as caixas de colisão continuam alinhadas aos eixos (AABB). O giro de fragmentos e vigas é só visual.
+
+- **Etapa 10 — Áudio 3D, Tempestade de Dissipação e preparação para o Battle Royale:**
+  - **Áudio espacial:** toda voz com posição passa por um `PannerNode` com HRTF, e o ouvinte segue a câmera (posição, frente e cima) a cada quadro.
+    - Emissores contínuos 3D, reatribuídos 4 vezes por segundo aos pontos mais próximos:
+      - ondas nos 2 pontos mais próximos da linha da costa, com o volume "respirando" no ritmo da ondulação;
+      - gêiseres, que borbulham em repouso e chiam forte na erupção;
+      - zumbido dos 3 metais mais próximos, com tom pela massa e mais alto no alvo travado;
+      - rugido da parede da tempestade, vindo do ponto da parede mais próximo.
+    - Passos dos inimigos com baque pela massa, textura do chão pelo bioma (grama, cascalho, areia, basalto) e tilintar da armadura. Gotas e trovões também são posicionais.
+  - **Trilha adaptativa procedural**, em Ré dórico, sincronizada num relógio de 16 avos com antecipação:
+    - **Exploração:** pad de serras desafinadas num filtro que respira.
+    - **Voo alomântico:** arpejos etéreos com eco.
+    - **Combate / perigo:** baixo pulsante, batida cardíaca e um trítono grave, numa progressão mais sombria.
+    - O estado vem do jogo: inimigos em alerta por perto, dano recente ou estar perto ou fora da zona viram combate; velocidade alta no ar vira voo. As camadas fazem crossfade, e a Música tem volume próprio no menu.
+  - **Tempestade de Dissipação** (botão no menu ou Z):
+    - Uma parede cilíndrica de energia (shader com ruído 3D, correntes e raios) fecha em 5 fases até um ponto seguro aleatório em terra. Os círculos são encaixados, então cada zona contém a próxima.
+    - Fora da zona, a coesão drena (1,5 → 12 por segundo, anulando a regeneração); a tela fica violeta, com granulação e vinheta pulsante, e aparecem detritos.
+    - Inimigos acordados fora da zona perdem vida, correm para dentro e, se morrem, são erguidos pela tempestade (ragdoll). O Caçador de Brumas usa os saltos de aço para voltar e, a cada fase, converge para perto de você.
+    - Se a coesão zera, o evento termina e você volta ao checkpoint. Quem resiste à zona final vence.
+    - Parâmetros em `GAME_CONFIG.storm`.
+  - **Minimapa circular** (canto superior direito, 15 Hz), girando com a câmera, com:
+    - terreno pré-renderizado (bioma, relevo sombreado, profundidade da água, caldeira);
+    - âncoras de aço;
+    - inimigos (em alerta, ou o Caçador, destacados);
+    - obeliscos e santuários;
+    - a área da tempestade, o próximo anel tracejado e uma seta para a zona segura;
+    - a legenda mostra o raio e o estado da música.
+  - **Gráficos no menu de pausa:** sombras (desligadas, baixas 1024 ou altas 2048), bloom e densidade de partículas (25, 50 ou 100%). As escolhas ficam salvas no navegador.
+  - **Guia de migração para o Roblox:** um bloco de comentário no fim do `index.html` mapeia cada módulo para os serviços do Roblox Studio:
+    - `ReplicatedStorage`, `ServerScriptService` e `StarterPlayerScripts`;
+    - `LinearVelocity`/`VectorForce` para a alomancia e `Beam` para as linhas de aço;
+    - `EditableMesh` e `ParticleEmitter` para o corpo e os efeitos;
+    - `SoundService` para o áudio 3D e a trilha;
+    - o fluxo de uma partida de Battle Royale com o servidor como autoridade.
 
 Os parâmetros de "game feel" ficam em `GAME_CONFIG` (física em `CFG`). No console do navegador, `BRUMA.CFG` e `BRUMA.GAME_CONFIG` permitem ajustá-los ao vivo.

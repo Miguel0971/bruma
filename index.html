@@ -203,7 +203,17 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 #hotbar .slot.on{transform:translateY(-4px);box-shadow:0 0 0 2px var(--c)}
 #hotbar .slot.aff{box-shadow:0 0 0 2px #4fd18b,0 0 18px rgba(79,209,139,.6)}
 #hotbar .slot.lock{opacity:.38}#hotbar .slot.lock .orb{filter:grayscale(1)}
-#questPanel{position:absolute;right:16px;top:14px;width:300px;font-size:12px;padding:10px 12px;max-height:calc(100vh - 250px);overflow:hidden}
+#questPanel{position:absolute;right:16px;top:212px;width:300px;font-size:12px;padding:10px 12px;max-height:calc(100vh - 440px);overflow:hidden}
+#minimap{position:absolute;right:16px;top:14px;width:172px;height:172px;border-radius:50%;pointer-events:auto;cursor:pointer;box-shadow:0 0 0 2px rgba(233,243,255,.25),0 8px 24px rgba(0,0,0,.35);background:var(--glass)}
+#minimap canvas{width:100%;height:100%;display:block;border-radius:50%}
+#mmCap{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:var(--dim);text-shadow:0 1px 3px rgba(0,0,0,.6)}
+#stormHud{position:absolute;left:50%;top:68px;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:1px;padding:6px 14px;border-radius:10px;background:rgba(40,16,70,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:12px;color:#eadcff;text-align:center}
+#stormHud.on{display:flex}#stormHud b{font-size:12px;letter-spacing:.04em;color:#d6b3ff}#stormHud i{display:inline-block;font-style:normal;font-weight:700}
+#stormHud .bad{color:#ff7a8a;font-weight:600}#stormHud.out{animation:stormP 1s ease-in-out infinite;box-shadow:0 0 0 2px rgba(255,90,140,.7)}
+@keyframes stormP{50%{background:rgba(110,20,90,.7)}}
+.opts select{font:inherit;font-size:13px;background:rgba(255,255,255,.1);color:var(--ink);border:0;border-radius:7px;padding:4px 6px}.opts select option{color:#111}
+.opts.gfx{font-size:13px;margin-top:-6px}.opts .h{width:100%;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin-bottom:-4px}
+button.zone{font:inherit;border:0;cursor:pointer;padding:12px 18px;border-radius:10px;font-size:14px;font-weight:600;background:linear-gradient(135deg,rgba(123,92,255,.55),rgba(43,200,255,.35));color:#fff}button.zone:hover{filter:brightness(1.15)}
 #questPanel header{display:flex;align-items:center;gap:8px;margin-bottom:6px}#questPanel header b{font-size:13px}
 #questPanel header span{flex:1;color:var(--dim);font-size:11px}
 #questPanel .q{padding:7px 8px;border-radius:9px;margin-top:5px;background:rgba(255,255,255,.04)}
@@ -234,8 +244,8 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 #guide .ge,#guide .gf{padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:7px;box-shadow:inset 3px 0 0 var(--c,#4da3ff)}
 #guide .ge b,#guide .gf b{display:block;margin-bottom:2px}#guide .ge span,#guide .gf span{color:#c9d3e2}#guide small{display:block;color:#8a96a8;margin-top:3px}
 #guide .gf.on{box-shadow:inset 3px 0 0 #4fd18b}#guide .gl li{margin-bottom:6px;color:#c9d3e2}#guide .gn{color:#c9d3e2}
-@media(max-width:1100px){#questPanel{width:250px}#hotbar .slot{width:72px}#statusPanel{width:240px}}
-@media(max-width:700px){#statusPanel .chips,#statusPanel .lvl small{display:none}#statusPanel{width:200px}#hotbar{bottom:auto;top:12px}#hotbar .slot{width:56px;height:52px}#hotbar .slot b{display:none}#questPanel{top:auto;bottom:16px;width:180px}#guide .gk{grid-template-columns:1fr}#lore{bottom:180px}}
+@media(max-width:1100px){#minimap{width:140px;height:140px}#questPanel{top:178px}#questPanel{width:250px}#hotbar .slot{width:72px}#statusPanel{width:240px}}
+@media(max-width:700px){#statusPanel .chips,#statusPanel .lvl small{display:none}#statusPanel{width:200px}#hotbar{bottom:auto;top:12px}#hotbar .slot{width:56px;height:52px}#hotbar .slot b{display:none}#questPanel{top:auto;bottom:16px;width:180px}#minimap{width:108px;height:108px}#stormHud{top:12px;font-size:11px}#guide .gk{grid-template-columns:1fr}#lore{bottom:180px}}
 </style>
 <script type="importmap">
 {"imports":{
@@ -248,7 +258,7 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 9 · Física</small><small id="todV"></small></div>
+  <div class="brand">BRUMA<small>Etapa 10 · Tempestade</small><small id="todV"></small></div>
   <div id="hurt"></div>
   <div id="lvBanner"><b id="lvTitle"></b><span id="lvText"></span></div>
   <div id="reticle"><svg viewBox="-22 -22 44 44">
@@ -274,6 +284,8 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
   <div id="lore" class="panel"></div>
   <div id="airT"></div>
   <div id="compass"><div id="cmpStrip"></div><div id="cmpBiome"></div></div>
+  <div id="stormHud"></div>
+  <div id="minimap" title="Minimapa (clique ou V: zoom)"><canvas></canvas><span id="mmCap"></span></div>
   <button id="sndBtn" title="Som (M)" aria-label="Som"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg><span>M</span></button>
   <div id="hints" class="panel"><small>Dica · <b id="hintTitle"></b></small><p id="hintText"></p></div>
   <div id="fall" class="panel"><b>Você caiu no abismo</b><p><kbd>R</kbd> reiniciar fase no último checkpoint · <span id="fallT"></span></p><small id="fallLv"></small></div>
@@ -286,11 +298,18 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
     <div class="kicker" id="ovKicker">Uma criatura de bruma e aço</div>
     <h1 id="ovTitle">Bruma</h1>
     <p id="ovSub">Empurre e puxe metais com ação e reação reais, disperse-se pelas grades, agarre o mundo com braços de bruma e absorva os Guardas Inquisidores da Torre de Testes para evoluir.</p>
-    <div class="btns"><button class="go" id="goBtn">Carregando…</button><button class="ghost" id="restartBtn">Reiniciar fase · R</button></div>
+    <div class="btns"><button class="go" id="goBtn">Carregando…</button><button class="ghost" id="restartBtn">Reiniciar fase · R</button><button class="zone" id="stormBtn">Simular Zona de Dissipação</button></div>
     <div class="opts">
       <label class="vol">Volume <input type="range" id="volR" min="0" max="100" value="70"></label>
       <label><input type="checkbox" id="muteC"> Mudo <span class="dim">(M)</span></label>
       <label><input type="checkbox" id="shakeC" checked> Tremor de tela</label>
+      <label class="vol">Música <input type="range" id="musR" min="0" max="100" value="55"></label>
+    </div>
+    <div class="opts gfx">
+      <span class="h">Gráficos</span>
+      <label>Sombras <select id="shadowS"><option value="off">Desligadas</option><option value="low">Baixas</option><option value="high">Altas</option></select></label>
+      <label><input type="checkbox" id="bloomC" checked> Bloom</label>
+      <label>Partículas <select id="partS"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option></select></label>
     </div>
     <details><summary>Controles</summary>
     <div class="ctl">
@@ -310,6 +329,8 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
       <div><kbd>G (segurar)</kbd>chicote: braço extra na mira</div>
       <div><kbd>X</kbd>Estilhaço de Aço (nível 2+)</div>
       <div><kbd>M</kbd>som ligado / mudo</div>
+      <div><kbd>Z</kbd>Zona de Dissipação (liga / desliga)</div>
+      <div><kbd>V</kbd>zoom do minimapa</div>
     </div>
     </details>
     <div id="err"></div>
@@ -423,6 +444,10 @@ const GAME_CONFIG = {
     woodNeed: 500, stoneNeed: 1500, bridgeNeed: 900, cableHitP: 250, cableForce: 700, cableRate: 1.2, poundP: 2400,
     fragMaxSpeed: 18, fragLife: 12, maxFrags: 90, lusterMass: 380, whipGain: 0.3, maxSpin: 25,
     critE: 9000, critFull: 40000, hitstop: 0.04, ragMaxLaunch: 22, ragMaxSpeed: 40 },
+  // Etapa 10: Tempestade de Dissipação (zona que fecha em fases; drenagem por segundo em cada fase)
+  storm: { r0: 470, wallH: 340, finalHold: 25, enemyMul: 2.5,
+    phases: [{ r: 240, wait: 30, shrink: 45 }, { r: 135, wait: 25, shrink: 35 }, { r: 72, wait: 20, shrink: 30 }, { r: 34, wait: 18, shrink: 24 }, { r: 12, wait: 15, shrink: 20 }],
+    dps: [1.5, 3, 5, 8, 12] },
   // Etapa 8: atmosfera. dayLength = segundos por dia completo (ciclo acelerado); start = fração do dia (0,25 = nascer do sol)
   sky: { dayLength: 360, start: 0.34, fogDensity: 0.0058, lineGlow: [1.5, 3.4],
     bloom: { strength: 0.42, radius: 0.5, threshold: 1.6, nightStrength: 0.75, nightThreshold: 0.9 } },
@@ -3525,6 +3550,7 @@ function updateEnemies(dt) {
       if (!e.atkHit && e.atkT >= wind) { e.atkHit = true; if (Bh && Bh.attack) Bh.attack(e); else strike(e); }
       if (e.atkT >= wind + T.recover) e.state = 'alert';
     }
+    { const sw = enemyStormSteer(e, b, _e2); if (sw) { want = sw; speed = T.run; face = null; } } // Etapa 10: foge da tempestade
     b.traction.set(0, 0, 0);
     if (want && speed > 0 && e.state !== 'stun' && e.offBal <= 0) {
       want.normalize(); steer(e, want);
@@ -3819,7 +3845,7 @@ function damagePlayer(amount, from, knock) {
   const b = player.body;
   amount *= (player.mode === 'mist' ? 0.5 : 1) * (evo.level >= 3 ? 0.8 : 1);
   player.cohesion = Math.max(0, player.cohesion - amount);
-  player.invuln = 0.6; hurtFx = 1; stats.dmg += amount;
+  player.invuln = 0.6; hurtFx = 1; stats.dmg += amount; player.hurtT = simTime;
   sound.hurt(); addTrauma(0.45); hint('hurt');
   spillMist(Math.round(10 + amount * 2.5));
   _e1.subVectors(b.pos, from); _e1.y = 0; _e1.normalize();
@@ -4823,8 +4849,10 @@ const PARTS = new THREE.InstancedMesh(pGeo, new THREE.ShaderMaterial({
 PARTS.frustumCulled = false; PARTS.renderOrder = 2; scene.add(PARTS);
 scene.remove(smoke, trail, spill, aura, flow); // continuam simulando; o desenho é aqui
 let pN = 0;
+let PDENS = 1, pGate = false, pSeq = 0; // Etapa 10: densidade de partículas (menu de pausa)
 function pPush(x, y, z, size, r, g, b, a) {
   if (pN >= PMAX || a < 0.004) return;
+  if (pGate && PDENS < 1 && ((++pSeq * 0.6180339) % 1) >= PDENS) return; // decimação estável por ordem
   const i = pN * 4; P4[i] = x; P4[i + 1] = y; P4[i + 2] = z; P4[i + 3] = size; C4[i] = r; C4[i + 1] = g; C4[i + 2] = b; C4[i + 3] = a; pN++;
 }
 // Ambiente: ~500 partículas que "embrulham" ao redor da câmera; o tipo segue o bioma
@@ -4858,10 +4886,11 @@ function updateSteam(dt) {
 // posição que dá a volta num cubo de 64 m centrado em ref (partículas sempre perto da câmera)
 function ambWrap(base, v, ref, t) { return ref + ((((base + v * t - ref) % AMB_SPAN) + AMB_SPAN) % AMB_SPAN) - AMB_SPAN / 2; }
 function flushParticles(now) {
-  pN = 0;
+  pN = 0; pGate = false; pSeq = 0;
   // fumaça do corpo
   const su = smokeMat.uniforms.uSize.value, sa = smokeMat.uniforms.uAlpha.value;
   for (let i = 0; i < SMOKE; i++) pPush(smokeP[i * 3], smokeP[i * 3 + 1], smokeP[i * 3 + 2], smokeS[i] * su, smokeC[i * 3], smokeC[i * 3 + 1], smokeC[i * 3 + 2], sa);
+  pGate = true; // o corpo nunca perde fumaça; o resto segue a densidade escolhida
   // rastro e bruma derramada
   let c = trMat.uniforms.uColor.value;
   for (let i = 0; i < TRAIL; i++) if (trA[i] > 0) pPush(trP[i * 3], trP[i * 3 + 1], trP[i * 3 + 2], trS[i], c.r, c.g, c.b, trA[i]);
@@ -4878,7 +4907,8 @@ function flushParticles(now) {
   // Cores > 1 são HDR: brasas e esporos noturnos alimentam o bloom.
   const cp = camera.position, t = now / 1000, nt = GFX.night;
   WORLD.weights(cp.x, cp.z, ambW);
-  for (let i = 0; i < AMB; i++) {
+  const ambN = Math.floor(AMB * Math.max(PDENS, 0.25)); pGate = false;
+  for (let i = 0; i < ambN; i++) {
     let u = ambSeed[i], type = 'plains';
     for (const b of BIOMES) { if (u < ambW[b]) { type = b; break; } u -= ambW[b]; }
     const b3 = i * 3, ph = i * 1.7, fl = 0.5 + 0.5 * Math.sin(t * (1.5 + (i % 7) * 0.6) + ph);
@@ -4909,6 +4939,7 @@ function flushParticles(now) {
       }
     }
   }
+  stormParticles(cp, t); // Etapa 10: detritos da tempestade
   PARTS.count = pN;
   iPos.needsUpdate = true; iCol.needsUpdate = true;
 }
@@ -5371,7 +5402,8 @@ const GUIDE = [
     <div><kbd>1–4</kbd> ou <kbd>roda</kbd>trocar bruma</div><div><kbd>C</kbd>modo braços (a roda muda o comprimento)</div>
     <div><kbd>F</kbd>travar alvo metálico</div><div><kbd>G</kbd>chicote de bruma · <kbd>X</kbd> Estilhaço de Aço</div>
     <div><kbd>J</kbd>missões · <kbd>Tab</kbd> este guia</div><div><kbd>R</kbd>reiniciar no ponto de retorno · <kbd>M</kbd> som</div>
-    <div><kbd>N</kbd>ciclo dia/noite · dia fixo · noite fixa</div><div><kbd>B</kbd>qualidade gráfica (alta / leve)</div></div>`],
+    <div><kbd>N</kbd>ciclo dia/noite · dia fixo · noite fixa</div><div><kbd>B</kbd>qualidade gráfica (alta / leve)</div>
+    <div><kbd>Z</kbd>Tempestade de Dissipação</div><div><kbd>V</kbd>zoom do minimapa (ou clique nele)</div></div>`],
   ['Brumas', () => ELEM_ORDER.map((k) => { const E = GAME_CONFIG.elements[k]; const bio = Object.values(GAME_CONFIG.world.biomes).find((b) => b.element === k); return `<div class="ge" style="--c:${hexCss(E.glow)}"><b><kbd>${E.key}</kbd> ${E.name}</b><span>${E.desc}</span><small>Afinidade: ${bio.name} (energia regenera ${GAME_CONFIG.energy.affinityMul}× mais rápido)</small></div>`; }).join('') +
     `<p class="gn">A <b>energia elemental</b> paga os poderes: jato da Água Marinha (${GAME_CONFIG.energy.jet}), escalada da Territa (${GAME_CONFIG.energy.climb}/s), aquecer metal com a Volcanita (${GAME_CONFIG.energy.heat}/s) e resistir a ondas de calor (${GAME_CONFIG.energy.wave}).</p>`],
   ['Alomancia', `<ul class="gl"><li><b>Ação e reação:</b> o mais leve se move. Âncora fixa = você voa; objeto leve = ele vem até você.</li>
@@ -5866,9 +5898,9 @@ const GFX = (() => {
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), S.bloom.strength, S.bloom.radius, S.bloom.threshold);
   composer.addPass(bloom);
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uUnder: { value: 0 }, uDive: { value: 0 }, uNight: MIST_U.uNight, uTime: MIST_U.uTime, uShockC: { value: new THREE.Vector2(0.5, 0.5) }, uShockT: { value: 1 }, uShockA: { value: 0 }, uAspect: { value: 1.78 } },
+    uniforms: { tDiffuse: { value: null }, uUnder: { value: 0 }, uDive: { value: 0 }, uNight: MIST_U.uNight, uTime: MIST_U.uTime, uShockC: { value: new THREE.Vector2(0.5, 0.5) }, uStorm: { value: 0 }, uShockT: { value: 1 }, uShockA: { value: 0 }, uAspect: { value: 1.78 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uUnder, uDive, uNight, uTime, uShockT, uShockA, uAspect; uniform vec2 uShockC; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uUnder, uDive, uNight, uTime, uShockT, uShockA, uAspect, uStorm; uniform vec2 uShockC; varying vec2 vUv;
       void main(){
         vec2 uv = vUv;
         if (uUnder > 0.0) uv += uUnder * 0.0035 * vec2(sin(uv.y * 40.0 + uTime * 2.0), cos(uv.x * 35.0 + uTime * 1.7));
@@ -5886,6 +5918,15 @@ const GFX = (() => {
         c.rgb = mix(c.rgb, c.rgb * tint + tint * 0.02, uUnder * 0.8);
         float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
         c.rgb = mix(c.rgb, mix(vec3(l), c.rgb, 0.78) * vec3(0.84, 0.93, 1.14), uNight * 0.6);
+        // Etapa 10: dentro da tempestade — dessaturação violeta, granulação elétrica e vinheta pulsante
+        if (uStorm > 0.001) {
+          float ls = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+          c.rgb = mix(c.rgb, vec3(ls) * vec3(0.78, 0.55, 1.3), uStorm * 0.55);
+          float gr = fract(sin(dot(vUv + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453);
+          c.rgb += (gr - 0.5) * 0.07 * uStorm;
+          float ve = smoothstep(0.25, 0.95, length(vUv - 0.5) * 1.4);
+          c.rgb = mix(c.rgb, vec3(0.32, 0.08, 0.55), ve * uStorm * (0.5 + 0.2 * sin(uTime * 6.0)));
+        }
         float v = smoothstep(0.95, 0.3, length(vUv - 0.5) * 1.25);
         c.rgb *= mix(1.0, v, 0.3 + 0.25 * uNight + 0.3 * uUnder);
         gl_FragColor = c;
@@ -5903,7 +5944,7 @@ const GFX = (() => {
   const tq = parseFloat(Q.get('hora')); if (!isNaN(tq)) { st.tod = st.target = ((tq / 24) % 1 + 1) % 1; st.mode = 'fixo'; }
   const sunDir = sky.material.uniforms.uSunDir.value, moonDir = sky.material.uniforms.uMoonDir.value, lightDir = new THREE.Vector3();
   const C = (h) => new THREE.Color(h);
-  const DAY_TOP = C(0x8fb9e3), NIGHT_TOP = C(0x040915), DUSK_TOP = C(0x6c78b8), NIGHT_FOG = C(0x111a2e), DUSK_FOG = C(0xe39a78), UNDER_FOG = C(0x0d5566), DIVE_FOG = C(0x2a9aa0);
+  const STORM_FOG = C(0x3a2456), DAY_TOP = C(0x8fb9e3), NIGHT_TOP = C(0x040915), DUSK_TOP = C(0x6c78b8), NIGHT_FOG = C(0x111a2e), DUSK_FOG = C(0xe39a78), UNDER_FOG = C(0x0d5566), DIVE_FOG = C(0x2a9aa0);
   const SUN_C = C(0xfff3e2), DUSK_C = C(0xff9a5a), MOON_C = C(0x9db4ff), HEMI_DAY = C(0xffffff), HEMI_NIGHT = C(0x5f78c0), GND_DAY = C(0xbdb6aa), GND_NIGHT = C(0x24283a);
   const RIM = { bruma: C(0xdfe8ff), territa: C(0xffb347), marinha: C(0x2ff3ff), volcanita: C(0xff4a12) };
   const KV = { bruma: [1, 0, 0, 0], territa: [0, 1, 0, 0], marinha: [0, 0, 1, 0], volcanita: [0, 0, 0, 1] };
@@ -5913,7 +5954,7 @@ const GFX = (() => {
 
   function applyQuality() {
     const hi = st.quality === 'alta';
-    bloom.enabled = hi && st.step < 2;
+    bloom.enabled = hi && st.step < 2 && st.userBloom !== false; // Etapa 10: o menu pode desligar o bloom
     const pr = hi && st.step < 1 ? Math.min(devicePixelRatio, 2) : 1;
     if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); resize(); }
   }
@@ -5968,9 +6009,11 @@ const GFX = (() => {
     // ---- névoa e céu: bioma (updateBiome) → noite → pôr do sol → subaquático ----
     fogC.copy(_fogTarget).lerp(NIGHT_FOG, st.night * 0.9).lerp(DUSK_FOG, st.sunset * 0.35 * day);
     if (st.under > 0.01) fogC.lerp(_c.copy(UNDER_FOG).lerp(DIVE_FOG, st.dive), st.under);
+    const sv = STORM.vis; grade.uniforms.uStorm.value = STORM.out; // Etapa 10: névoa violeta perto / dentro da tempestade
+    if (sv > 0.01) fogC.lerp(STORM_FOG, sv * 0.75);
     scene.fog.color.lerp(fogC, Math.min(1, dt * (st.under > 0.5 ? 6 : 1.2)));
     const dens = S.fogDensity * (1 + 0.55 * st.night);
-    scene.fog.density = lerp(dens, lerp(0.05, 0.018, st.dive), st.under);
+    scene.fog.density = lerp(dens * (1 + 1.2 * STORM.out), lerp(0.05, 0.018, st.dive), st.under);
     topC.copy(DAY_TOP).lerp(NIGHT_TOP, st.night).lerp(DUSK_TOP, st.sunset * 0.45 * day);
     sky.material.uniforms.top.value.copy(topC); sky.material.uniforms.bot.value.copy(scene.fog.color);
     sky.material.uniforms.uSunCol.value.copy(sun.color);
@@ -6018,7 +6061,7 @@ const GFX = (() => {
   }
   applyQuality(); resize();
   return {
-    update, resize, cycleMode, setQuality, composer, bloom, grade, st,
+    update, resize, cycleMode, setQuality, applyQuality, composer, bloom, grade, st,
     render(dt) { composer.render(dt); },
     get night() { return st.night; }, get lineGlow() { return st.lineGlow; },
     shock(at, s) { // Etapa 9: projeta o ponto do impacto na tela e dispara o anel
@@ -6035,6 +6078,647 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyN') GFX.cycleMode();
   if (e.code === 'KeyB') GFX.toggleQuality();
 });
+
+/* =====================================================================
+   11d. ETAPA 10 — ÁUDIO ESPACIAL 3D, TRILHA ADAPTATIVA, TEMPESTADE DE
+   DISSIPAÇÃO (base do Battle Royale), MINIMAPA E CONFIGURAÇÕES GRÁFICAS
+   - Áudio: toda voz posicionada passa por um PannerNode (HRTF). O ouvinte
+     (AudioListener) segue a câmera a cada quadro. Emissores contínuos 3D:
+     ondas na linha da costa, gêiseres, zumbido dos metais próximos e o
+     rugido da parede da tempestade; passos de inimigos são vozes 3D.
+   - Trilha procedural em 3 camadas (pad · arpejo · pulsação) com
+     crossfade entre Exploração, Voo Alomântico e Combate/Perigo.
+   - Tempestade: parede cilíndrica que fecha em fases até um ponto seguro
+     aleatório; fora dela a coesão (jogador) e o vigor (inimigos) drenam.
+   - Minimapa circular (canvas 2D, 15 Hz) e ajustes gráficos rápidos.
+   ===================================================================== */
+
+// ---------- 1. ÁUDIO POSICIONAL (PannerNode / HRTF) ----------
+const _lsF = new V3(), _lsU = new V3(), _sp10 = new V3();
+SoundEngine.prototype.panner = function (ref = 4, roll = 0.45, max = 260) {
+  const p = this.ctx.createPanner();
+  p.panningModel = 'HRTF'; p.distanceModel = 'inverse';
+  p.refDistance = ref; p.rolloffFactor = roll; p.maxDistance = max;
+  return p;
+};
+SoundEngine.prototype.place = function (p, pos, tc = 0) { // tc > 0: desliza (sem "zíper" ao mover emissores)
+  if (p.positionX) {
+    const t = this.ctx.currentTime;
+    if (tc) { p.positionX.setTargetAtTime(pos.x, t, tc); p.positionY.setTargetAtTime(pos.y, t, tc); p.positionZ.setTargetAtTime(pos.z, t, tc); }
+    else { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; }
+  } else p.setPosition(pos.x, pos.y, pos.z);
+};
+// Substitui o pan estéreo da Etapa 4: mesma curva de distância (ref 4 m, rolloff ≈ 1/9 m)
+SoundEngine.prototype.spatial = function (pos) {
+  const g = this.gain(1);
+  if (pos && this.ctx.createPanner) { const p = this.panner(); this.place(p, pos); g.connect(p); p.connect(this.sfx); }
+  else g.connect(this.sfx);
+  return g;
+};
+// O ouvinte é a câmera: posição + frente + cima
+SoundEngine.prototype.listen = function () {
+  const L = this.ctx.listener, cp = camera.position, t = this.ctx.currentTime;
+  camera.getWorldDirection(_lsF); _lsU.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  if (L.positionX) {
+    L.positionX.setTargetAtTime(cp.x, t, 0.015); L.positionY.setTargetAtTime(cp.y, t, 0.015); L.positionZ.setTargetAtTime(cp.z, t, 0.015);
+    L.forwardX.setTargetAtTime(_lsF.x, t, 0.015); L.forwardY.setTargetAtTime(_lsF.y, t, 0.015); L.forwardZ.setTargetAtTime(_lsF.z, t, 0.015);
+    L.upX.setTargetAtTime(_lsU.x, t, 0.015); L.upY.setTargetAtTime(_lsU.y, t, 0.015); L.upZ.setTargetAtTime(_lsU.z, t, 0.015);
+  } else { L.setPosition(cp.x, cp.y, cp.z); L.setOrientation(_lsF.x, _lsF.y, _lsF.z, _lsU.x, _lsU.y, _lsU.z); }
+};
+// gotas da caverna: agora vêm de um ponto 3D ao redor do ouvinte
+SoundEngine.prototype.drip = function () {
+  if (this.muted) return;
+  const t = this.ctx.currentTime, f = 900 + Math.random() * 900;
+  _sp10.copy(camera.position).add(_tmp.set(Math.random() * 40 - 20, 4 + Math.random() * 8, Math.random() * 40 - 20));
+  const p = this.panner(6, 0.6), g = this.gain(0.6); this.place(p, _sp10);
+  g.connect(p); p.connect(this.verb); p.connect(this.sfx);
+  this.tone(g, t, 'sine', f, f * 1.9, 0.05, 0.002, 0.07);
+};
+// passos de inimigos: baque (massa) + textura do chão (bioma) + tilintar da armadura
+SoundEngine.prototype.step = function (pos, e, sp) {
+  if (!this.ready || this.muted || this.voices > 22) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos), heavy = clamp((e.body.mass - 60) / 320, 0, 1), I = clamp(sp / 7, 0.35, 1);
+  this.tone(out, t, 'sine', 95 - 50 * heavy, 38, (0.1 + 0.3 * heavy) * I, 0.003, 0.08 + 0.14 * heavy);
+  const bio = WORLD.biomeAt(pos.x, pos.z);
+  if (bio === 'coast') this.burst(out, t, 0.07, 0.07 * I, 'lowpass', 1300, 0.7, this.pink);          // areia
+  else if (bio === 'canyon') this.burst(out, t, 0.05, 0.09 * I, 'highpass', 2600, 1.2);           // cascalho
+  else if (bio === 'volcano') this.burst(out, t, 0.05, 0.08 * I, 'bandpass', 1700, 2);            // basalto
+  else this.burst(out, t, 0.06, 0.06 * I, 'bandpass', 1100, 1.1, this.pink);                     // grama
+  if (e.metal && Math.random() < 0.7) this.tone(out, t + 0.012, 'triangle', 1700 + Math.random() * 900, 1500, 0.018 * I, 0.001, 0.06);
+};
+
+// ---- emissores contínuos 3D (fonte → ganho → panner → barramento de ambiente) ----
+SoundEngine.prototype.emitter = function (src, ref, roll) {
+  const g = this.gain(0), p = this.panner(ref, roll, 400);
+  src.connect(g); g.connect(p); p.connect(this.amb);
+  return { g, p, d: 1e9, key: null };
+};
+SoundEngine.prototype.buildAmb3D = function () {
+  const ctx = this.ctx;
+  this.amb = this.gain(1); this.amb.connect(this.master);
+  const ambVerb = this.gain(0.25); this.amb.connect(ambVerb); ambVerb.connect(this.verb);
+  const bq = (type, f, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
+  // ondas: rosa + marrom em passa-baixa; o volume "respira" no período da ondulação
+  this.waves = [0, 1].map(() => {
+    const f = bq('lowpass', 650, 0.5); this.loop(this.pink).connect(f); this.loop(this.brown).connect(this.gain(0.8)).connect(f);
+    const e = this.emitter(f, 9, 0.7); e.f = f; e.ph = Math.random() * 6; return e;
+  });
+  // gêiseres: borbulhar baixo em repouso, jato chiado quando ativo
+  this.geys = [0, 1].map(() => {
+    const f = bq('bandpass', 500, 0.6); this.loop(this.pink).connect(f);
+    const lo = bq('lowpass', 140, 1); this.loop(this.brown).connect(lo); lo.connect(f);
+    const e = this.emitter(f, 7, 0.8); e.f = f; return e;
+  });
+  // metais: zumbido de dois senos levemente desafinados (batimento) + harmônico
+  this.hums = [0, 1, 2].map(() => {
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator(), mix = this.gain(1);
+    o1.type = 'sine'; o2.type = 'sine'; o3.type = 'triangle';
+    o1.connect(this.gain(0.5)).connect(mix); o2.connect(this.gain(0.5)).connect(mix); o3.connect(this.gain(0.12)).connect(mix);
+    for (const o of [o1, o2, o3]) { o.frequency.value = 180; o.start(); }
+    const e = this.emitter(mix, 2.2, 1.4); e.o = [o1, o2, o3]; return e;
+  });
+  // tempestade: rugido grave + chiado elétrico, no ponto da parede mais próximo
+  { const f = bq('lowpass', 420, 0.7); this.loop(this.brown).connect(this.gain(1.4)).connect(f);
+    const hi = bq('bandpass', 2400, 1.5); this.loop(this.white).connect(this.gain(0.35)).connect(hi); hi.connect(f);
+    this.stormE = this.emitter(f, 26, 0.35); this.stormE.f = f; }
+  // camada não posicional do "dentro da tempestade"
+  { const f = bq('bandpass', 300, 0.6); this.stormIn = this.gain(0); this.loop(this.brown).connect(f).connect(this.stormIn).connect(this.master); this.stormInF = f; }
+};
+SoundEngine.prototype.stormCrack = function (pos) { // trovão distante (posicional)
+  if (!this.canPlay('crack', 0.6)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.burst(out, t, 0.08, 0.6, 'highpass', 1500, 0.7);
+  const f = this.burst(out, t + 0.03, 1.8, 0.7, 'lowpass', 900, 0.6, this.brown); f.frequency.exponentialRampToValueAtTime(90, t + 1.6);
+  this.tone(out, t, 'sine', 70, 30, 0.4, 0.01, 1.4);
+};
+SoundEngine.prototype.siren = function (up) { // aviso de fase da tempestade (não posicional)
+  if (!this.ready || this.muted) return;
+  const t = this.ctx.currentTime, out = this.spatial(null);
+  for (let k = 0; k < 2; k++) this.tone(out, t + k * 0.45, 'sawtooth', up ? 220 : 330, up ? 330 : 196, 0.06, 0.05, 0.4);
+  this.tone(out, t, 'sine', 55, 41, 0.35, 0.1, 1.4);
+};
+
+// Linha da costa (amostrada 1×): pontos de água vizinhos de terra
+const SHORE = [];
+function buildShore() {
+  const S = 6;
+  for (let x = -318; x <= 318; x += S) for (let z = -318; z <= 318; z += S) {
+    if (!waterAt(x, z)) continue;
+    if (!waterAt(x + S, z) || !waterAt(x - S, z) || !waterAt(x, z + S) || !waterAt(x, z - S)) SHORE.push(new V3(x, SEA + 0.3, z));
+  }
+}
+const _near10 = [];
+function nearest(list, pos, n, maxD, getP, minSep = 0) { // n mais próximos (com separação mínima)
+  _near10.length = 0;
+  for (const it of list) { const p = getP(it); const d = Math.hypot(p.x - pos.x, p.z - pos.z); if (d < maxD) _near10.push([d, it, p]); }
+  _near10.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const c of _near10) { if (out.length >= n) break; if (minSep && out.some((o) => o[2].distanceTo(c[2]) < minSep)) continue; out.push(c); }
+  return out;
+}
+let amb10T = 0;
+SoundEngine.prototype.amb3DTick = function (dt) {
+  if (!this.ready) return;
+  if (!this.amb) this.buildAmb3D();
+  this.listen();
+  const cp = camera.position, now = this.ctx.currentTime;
+  // ondas: o "fôlego" é calculado aqui (período ~7 s), mesmo fora do intervalo de busca
+  for (const e of this.waves) {
+    const sw = 0.5 + 0.5 * Math.sin(now * 0.9 + e.ph), on = e.d < 140 ? 1 - e.d / 140 : 0;
+    this.set(e.g.gain, on * (0.18 + 0.5 * sw * sw), 0.25);
+    this.set(e.f.frequency, 380 + 900 * sw, 0.3);
+  }
+  amb10T -= dt; if (amb10T > 0) return; amb10T = 0.25; // a busca dos emissores roda a 4 Hz
+  if (!SHORE.length) buildShore();
+  const ws = nearest(SHORE, cp, 2, 150, (p) => p, 30);
+  this.waves.forEach((e, i) => { const c = ws[i]; if (!c) { e.d = 1e9; return; } e.d = c[0]; this.place(e.p, c[2], e.key === c[1] ? 0.25 : 0); e.key = c[1]; });
+  // gêiseres
+  const gs = nearest(geysers, cp, 2, 130, (g) => g.p3 || (g.p3 = new V3(g.x, g.y, g.z)));
+  this.geys.forEach((e, i) => {
+    const c = gs[i];
+    if (!c) { this.set(e.g.gain, 0, 0.3); return; }
+    this.place(e.p, c[2], e.key === c[1] ? 0.2 : 0); e.key = c[1];
+    const act = c[1].active, fade = 1 - c[0] / 130;
+    this.set(e.g.gain, fade * (act ? 1.3 : 0.12), act ? 0.08 : 0.6);
+    this.set(e.f.frequency, act ? 1500 : 420, 0.2); this.set(e.f.Q, act ? 0.5 : 2, 0.2);
+  });
+  // metais próximos: o zumbido indica a direção das âncoras (mais alto no alvo travado)
+  const tg = player.steel.target;
+  const ms = started ? nearest(metals, player.body.pos, 3, 16, (m) => (m.body ? m.body.pos : m.box.center)) : [];
+  this.hums.forEach((e, i) => {
+    const c = ms[i];
+    if (!c || (c[1].body && c[1].body.enemy && c[1].body.enemy.dead)) { this.set(e.g.gain, 0, 0.15); e.key = null; return; }
+    const m = c[1], mass = m.body ? m.body.mass : 400;
+    const f = clamp(640 / Math.cbrt(mass + 1), 70, 420);
+    if (e.key !== m) { this.set(e.o[0].frequency, f, 0.05); this.set(e.o[1].frequency, f * 1.006 + 0.7, 0.05); this.set(e.o[2].frequency, f * 2.01, 0.05); }
+    this.place(e.p, c[2], e.key === m ? 0.1 : 0); e.key = m;
+    const k = 1 - c[0] / 16;
+    this.set(e.g.gain, (0.035 + (m === tg ? 0.06 : 0)) * k * k * (1 - 0.6 * mistT), 0.12);
+  });
+};
+
+// ---------- 2. TRILHA PROCEDURAL ADAPTATIVA ----------
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// progressão em Ré dórico (exploração/voo) e sombria com dominante (combate)
+const CHORDS = [{ b: 38, p: [57, 62, 64, 65] }, { b: 34, p: [57, 62, 65, 70] }, { b: 41, p: [57, 60, 64, 67] }, { b: 36, p: [55, 60, 62, 67] }];
+const CHORDS_C = [{ b: 38, p: [57, 62, 65, 69] }, { b: 34, p: [58, 62, 65, 70] }, { b: 31, p: [55, 58, 62, 67] }, { b: 33, p: [57, 61, 64, 69] }];
+const MUSIC_NAME = { explore: 'Exploração', flight: 'Voo alomântico', combat: 'Combate' };
+class AdaptiveMusic {
+  constructor(se) {
+    this.se = se; this.ready = false; this.state = 'explore'; this.vol = 0.55;
+    try { const v = JSON.parse(localStorage.getItem('bruma.music') || 'null'); if (v !== null) this.vol = v; } catch { /* sem storage */ }
+    this.dangerT = -99; this.flightT = -99; this.bpm = 100; this.step = 0; this.chord = 0;
+  }
+  init() {
+    const se = this.se, ctx = se.ctx;
+    this.bus = se.gain(se.muted ? 0 : this.vol); this.bus.connect(se.master);
+    const send = se.gain(0.45); this.bus.connect(send); send.connect(se.verb);
+    // camada 1: pad atmosférico (4 vozes × 2 serras desafinadas + baixo senoidal) num passa-baixa que respira
+    this.padF = ctx.createBiquadFilter(); this.padF.type = 'lowpass'; this.padF.frequency.value = 900; this.padF.Q.value = 0.6;
+    this.padG = se.gain(0); this.padF.connect(this.padG); this.padG.connect(this.bus);
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06; const lg = se.gain(260); lfo.connect(lg).connect(this.padF.frequency); lfo.start();
+    this.padV = [0, 1, 2, 3].map(() => [-7, 7].map((det) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.detune.value = det; o.connect(se.gain(0.028)).connect(this.padF); o.start(); return o; }));
+    this.padB = ctx.createOscillator(); this.padB.type = 'sine'; this.padB.connect(se.gain(0.1)).connect(this.padG); this.padB.start();
+    // camada 2: arpejos etéreos com eco (delay realimentado em passa-baixa)
+    this.arpIn = se.gain(1); this.arpG = se.gain(0); this.arpIn.connect(this.arpG); this.arpG.connect(this.bus);
+    const dl = ctx.createDelay(1.5); dl.delayTime.value = 60 / this.bpm * 0.75; const fb = se.gain(0.38), dlf = ctx.createBiquadFilter(); dlf.type = 'lowpass'; dlf.frequency.value = 2400;
+    this.arpIn.connect(dl); dl.connect(dlf).connect(fb).connect(dl); dlf.connect(this.arpG);
+    // camada 3: pulsação grave tensa (baixo em colcheias + batida cardíaca + trítono sustentado)
+    this.pulseG = se.gain(0); this.pulseG.connect(this.bus); this.pulseIn = se.gain(1); this.pulseIn.connect(this.pulseG);
+    this.tensF = ctx.createBiquadFilter(); this.tensF.type = 'lowpass'; this.tensF.frequency.value = 320; this.tensF.Q.value = 3;
+    this.tens = [0, 1].map(() => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.connect(se.gain(0.03)).connect(this.tensF); o.start(); return o; });
+    this.tensF.connect(this.pulseG);
+    this.nextT = ctx.currentTime + 0.15; this.setChord(0, this.nextT);
+    this.ready = true;
+  }
+  prog() { return this.state === 'combat' ? CHORDS_C : CHORDS; }
+  setChord(i, T) {
+    const C = this.prog()[i % 4];
+    C.p.forEach((m, k) => { for (const o of this.padV[k]) o.frequency.setTargetAtTime(mtof(m), T, 0.6); });
+    this.padB.frequency.setTargetAtTime(mtof(C.b), T, 0.4);
+    this.tens[0].frequency.setTargetAtTime(mtof(C.b - 12), T, 0.2); this.tens[1].frequency.setTargetAtTime(mtof(C.b - 12) * 1.4142, T, 0.2);
+  }
+  note(out, T, f, type, peak, dec) { // voz curta própria (não conta no limite de vozes dos efeitos)
+    const ctx = this.se.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, T);
+    g.gain.exponentialRampToValueAtTime(peak, T + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, T + dec);
+    o.connect(g); g.connect(out); o.start(T); o.stop(T + dec + 0.05);
+    return o;
+  }
+  schedule(T) {
+    const s = this.step, C = this.prog()[this.chord % 4], se = this.se, ctx = se.ctx;
+    if (this.wArp > 0.02) { // 16 avos subindo e descendo pelas notas do acorde (2 oitavas)
+      const tones = [C.p[0] + 12, C.p[1] + 12, C.p[2] + 12, C.p[3] + 12, C.p[1] + 24];
+      const pat = [0, 1, 2, 3, 4, 3, 2, 1, 0, 2, 1, 3, 2, 4, 3, 1], m = tones[pat[s % 16]];
+      this.note(this.arpIn, T, mtof(m), 'triangle', 0.07, 0.32);
+      if (s % 4 === 0) this.note(this.arpIn, T, mtof(m + 12), 'sine', 0.025, 0.5);
+    }
+    if (this.wPulse > 0.02) {
+      if (s % 2 === 0) { // baixo em colcheias: serra com filtro que fecha (pluck)
+        const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        o.type = 'sawtooth'; o.frequency.value = mtof(C.b); f.type = 'lowpass'; f.Q.value = 7;
+        f.frequency.setValueAtTime(1300, T); f.frequency.exponentialRampToValueAtTime(110, T + 0.2);
+        g.gain.setValueAtTime(0.0001, T); g.gain.exponentialRampToValueAtTime(s % 8 === 0 ? 0.2 : 0.13, T + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, T + 0.24);
+        o.connect(f).connect(g).connect(this.pulseIn); o.start(T); o.stop(T + 0.3);
+      }
+      if (s % 16 === 0 || s % 16 === 3) { const o = this.note(this.pulseIn, T, 62, 'sine', s % 16 === 0 ? 0.55 : 0.38, 0.26); o.frequency.exponentialRampToValueAtTime(34, T + 0.22); } // "tum-tum"
+      if (s % 4 === 2) { // chiado metálico no contratempo
+        const b = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        b.buffer = se.white; f.type = 'highpass'; f.frequency.value = 6500;
+        g.gain.setValueAtTime(0.03, T); g.gain.exponentialRampToValueAtTime(0.0001, T + 0.05);
+        b.connect(f).connect(g).connect(this.pulseIn); b.start(T, Math.random()); b.stop(T + 0.07);
+      }
+    }
+  }
+  // s: { danger, flight, paused }
+  update(dt, s) {
+    if (!this.ready) { if (this.se.ready) this.init(); else return; }
+    const ctx = this.se.ctx, now = ctx.currentTime;
+    if (s.danger) this.dangerT = now; if (s.flight) this.flightT = now;
+    const st = now - this.dangerT < 6 ? 'combat' : now - this.flightT < 2.5 ? 'flight' : 'explore';
+    if (st !== this.state) { this.state = st; this.setChord(this.chord, now + 0.05); }
+    const W = { explore: [0.8, 0, 0, 950], flight: [0.45, 1, 0, 1900], combat: [0.3, 0, 1, 520] }[st];
+    this.wArp = W[1] > 0 ? 1 : (this.wArp || 0) * Math.exp(-dt / 1.5); this.wPulse = W[2] > 0 ? 1 : (this.wPulse || 0) * Math.exp(-dt / 1.5);
+    const se = this.se;
+    se.set(this.padG.gain, W[0] * (s.paused ? 0.6 : 1), 1.4); se.set(this.arpG.gain, W[1] * 0.9, st === 'flight' ? 0.6 : 1.3);
+    se.set(this.pulseG.gain, W[2], st === 'combat' ? 0.4 : 1.6); se.set(this.padF.frequency, W[3], 1.2);
+    se.set(this.bus.gain, se.muted ? 0 : this.vol * (s.paused ? 0.5 : 1), 0.3);
+    // relógio de 16 avos com antecipação de 0,2 s (independente da taxa de quadros)
+    const stepDur = 60 / this.bpm / 4;
+    if (this.nextT < now - 0.5) this.nextT = now + 0.05; // aba em segundo plano: ressincroniza
+    while (this.nextT < now + 0.2) {
+      const per = st === 'combat' ? 32 : 64; // acordes mudam mais rápido no combate
+      if (this.step % per === 0 && this.step > 0) { this.chord = (this.chord + 1) % 4; this.setChord(this.chord, this.nextT); }
+      this.schedule(this.nextT); this.nextT += stepDur; this.step++;
+    }
+  }
+  setVolume(v) { this.vol = clamp(v, 0, 1); try { localStorage.setItem('bruma.music', JSON.stringify(this.vol)); } catch { /* sem storage */ } }
+}
+const music = new AdaptiveMusic(sound);
+
+// ---------- 3. TEMPESTADE DE DISSIPAÇÃO ----------
+const SC = GAME_CONFIG.storm;
+const STORM = {
+  on: false, phase: 0, mode: 'wait', t: 0, elapsed: 0, out: 0, vis: 0, dps: 0, edge: 1e9,
+  cur: { x: 0, z: 0, r: SC.r0 }, from: { x: 0, z: 0, r: SC.r0 }, to: { x: 0, z: 0, r: SC.r0 }, F: { x: 0, z: 0 },
+  crackT: 2, kills: 0, best: 0,
+};
+// parede: cilindro aberto com shader de energia (ruído 3D no espaço do mundo → sem costura)
+const stormMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: MIST_U.uTime, uC: { value: new THREE.Vector3() }, uR: { value: 1 }, uIn: { value: 1 } },
+  vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: GLSL_SIMPLEX + `
+    uniform float uTime, uR, uIn; uniform vec3 uC; varying vec3 vW;
+    void main(){
+      vec3 q = vec3(vW.x * 0.045, vW.y * 0.018 - uTime * 0.22, vW.z * 0.045);
+      float n1 = snoise(q + vec3(0.0, 0.0, uTime * 0.05));
+      float n2 = snoise(vec3(vW.x * 0.16, vW.y * 0.035 - uTime * 0.9, vW.z * 0.16));
+      float streak = smoothstep(0.25, 0.95, n2) * (0.6 + 0.4 * n1);
+      float ang = atan(vW.z - uC.z, vW.x - uC.x) * uR / 22.0;
+      float cell = floor(ang), seed = fract(sin(cell * 91.7 + floor(uTime * 5.0) * 13.3) * 43758.5);
+      float bolt = step(0.965, seed) * smoothstep(0.12, 0.0, abs(fract(ang) - 0.5 + 0.18 * n2)) * smoothstep(0.0, 60.0, vW.y);
+      float far = smoothstep(40.0, 420.0, distance(cameraPosition, vW)); // longe: véu violeta contínuo; perto: correntes de energia
+      streak *= 1.0 - 0.75 * far;
+      // corpo escuro (escurece o fundo) + energia aditiva (correntes ciano/violeta e raios)
+      float fadeY = smoothstep(-35.0, 6.0, vW.y) * (1.0 - smoothstep(140.0, 320.0, vW.y));
+      float a = clamp(0.6 + 0.16 * n1 + 0.18 * streak, 0.0, 0.92) * fadeY * mix(1.0, 0.62, far) * mix(0.8, 1.0, uIn);
+      vec3 body = vec3(0.11, 0.035, 0.3) * (0.75 + 0.45 * n1);
+      vec3 glow = mix(vec3(0.45, 0.12, 1.1), vec3(0.12, 0.8, 1.3), 0.5 + 0.5 * n1) * streak * 1.5 + vec3(2.2, 2.0, 3.2) * bolt;
+      gl_FragColor = vec4(body * a + glow * fadeY * mix(1.0, 0.45, far), a); // pré-multiplicado
+    }`,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+});
+const stormWall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 160, 6, true), stormMat);
+stormWall.visible = false; stormWall.frustumCulled = false; stormWall.renderOrder = 5; scene.add(stormWall);
+
+function zoneCircle(i) { // centros encaixados: c_i = F + (c0 − F)·(r_i − r_f)/(r0 − r_f) ⇒ cada zona contém a próxima
+  const r = SC.phases[i].r, rf = SC.phases[SC.phases.length - 1].r, k = (r - rf) / (SC.r0 - rf);
+  return { x: STORM.F.x + (0 - STORM.F.x) * k, z: STORM.F.z + (0 - STORM.F.z) * k, r };
+}
+function pickSafePoint() {
+  for (let k = 0; k < 400; k++) {
+    const x = (Math.random() * 2 - 1) * 240, z = (Math.random() * 2 - 1) * 240;
+    if (waterAt(x, z) || H(x, z) < SEA + 0.6 || inTower(x, z) || inHole(x, z)) continue;
+    if (Math.hypot(x - VC[0], z - VC[1]) < CR * 0.9 && Math.random() < 0.6) continue; // a caldeira é rara (exige Volcanita)
+    return { x, z };
+  }
+  return { x: 0, z: 20 };
+}
+function hunterConverge() { // o Caçador (protótipo do oponente) também corre para a zona
+  const e = enemies.find((q) => q.type === 'hunter' && !q.dead && !q.removed);
+  if (!e) return;
+  const p = player.body.pos, b = e.body;
+  if (b.pos.distanceTo(p) < 130) return;
+  const c = STORM.to; _tmp.set(c.x - p.x, 0, c.z - p.z); const L = _tmp.length();
+  for (let k = 0; k < 12; k++) {
+    const a = Math.atan2(_tmp.z, _tmp.x) + (Math.random() - 0.5) * 1.6, d = 60 + Math.random() * 25;
+    const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+    if (waterAt(x, z) || inTower(x, z) || Math.hypot(x - c.x, z - c.z) > c.r + (L < c.r ? 0 : 40)) continue;
+    b.pos.set(x, H(x, z) + e.T.half.y + 0.3, z); b.prev.copy(b.pos); b.vel.set(0, 0, 0); b.asleep = false;
+    e.lastSeen.copy(p); e.aware = Math.max(e.aware, 0.6); e.state = 'search'; e.lostT = 1;
+    toast('O Caçador de Brumas também corre para a zona segura'); return;
+  }
+}
+function stormStart() {
+  if (STORM.on) return;
+  Object.assign(STORM, { on: true, phase: 0, mode: 'wait', t: SC.phases[0].wait, elapsed: 0, kills: 0, crackT: 2 });
+  STORM.F = pickSafePoint();
+  STORM.cur = { x: 0, z: 0, r: SC.r0 }; STORM.from = { ...STORM.cur }; STORM.to = zoneCircle(0);
+  stormWall.visible = true;
+  toast(`⟁ Tempestade de Dissipação: a zona fecha em ${SC.phases[0].wait} s · siga o anel do minimapa`);
+  sound.siren(true); hint('storm'); updateStormBtn();
+}
+function stormEnd(msg) {
+  if (!STORM.on) return;
+  STORM.on = false; stormWall.visible = false; STORM.best = Math.max(STORM.best, STORM.elapsed);
+  if (msg) toast(msg);
+  if (sound.ready && sound.stormIn) { sound.set(sound.stormIn.gain, 0, 0.5); sound.set(sound.stormE.g.gain, 0, 0.5); }
+  updateStormBtn();
+}
+function toggleStorm() { if (STORM.on) stormEnd('Tempestade encerrada'); else stormStart(); }
+const _zd = new V3();
+function zoneDist(x, z) { return Math.hypot(x - STORM.cur.x, z - STORM.cur.z); }
+// direção para dentro da zona (usada pela IA); null se já está seguro com folga
+function stormWant(pos, out) {
+  const c = STORM.cur, d = zoneDist(pos.x, pos.z);
+  if (d < c.r - 6) return null;
+  return out.set(c.x - pos.x, 0, c.z - pos.z);
+}
+function updateStorm(dt) {
+  if (!STORM.on) { STORM.out += (0 - STORM.out) * Math.min(1, dt * 2); STORM.vis = STORM.out; return; }
+  const N = SC.phases.length, ph = SC.phases[Math.min(STORM.phase, N - 1)];
+  STORM.elapsed += dt; STORM.t -= dt;
+  if (STORM.mode === 'wait' && STORM.t <= 0) {
+    STORM.mode = 'shrink'; STORM.t = ph.shrink; STORM.from = { ...STORM.cur };
+    toast(`⟁ A tempestade avança · fase ${STORM.phase + 1}/${N}`); sound.siren(false);
+  } else if (STORM.mode === 'shrink') {
+    const k = clamp(1 - STORM.t / ph.shrink, 0, 1), A = STORM.from, B = STORM.to;
+    STORM.cur.x = lerp(A.x, B.x, k); STORM.cur.z = lerp(A.z, B.z, k); STORM.cur.r = lerp(A.r, B.r, k);
+    if (STORM.t <= 0) {
+      STORM.cur = { ...B }; STORM.phase++;
+      if (STORM.phase < N) { STORM.mode = 'wait'; STORM.t = SC.phases[STORM.phase].wait; STORM.to = zoneCircle(STORM.phase); toast(`Zona estabilizada · a próxima fecha em ${Math.round(STORM.t)} s`); hunterConverge(); }
+      else { STORM.mode = 'final'; STORM.t = SC.finalHold; toast(`Última zona! Resista ${SC.finalHold} s`); }
+    }
+  } else if (STORM.mode === 'final' && STORM.t <= 0) {
+    stormEnd(`✦ Você sobreviveu à Tempestade de Dissipação · ${fmtTime(STORM.elapsed)} · ${STORM.kills} inimigos dissipados`);
+    sound.levelUp(); return;
+  }
+  // drenagem: cresce a cada fase
+  STORM.dps = SC.dps[Math.min(STORM.phase, SC.dps.length - 1)];
+  const p = player.body.pos, d = zoneDist(p.x, p.z);
+  STORM.edge = STORM.cur.r - d;
+  const outside = STORM.edge < 0;
+  STORM.out += ((outside ? 1 : 0) - STORM.out) * Math.min(1, dt * 3);
+  STORM.vis = Math.max(STORM.out, clamp(1 - Math.abs(STORM.edge) / 25, 0, 1) * 0.35);
+  if (outside && playing && !fallen) {
+    const regen = player.mode === 'cond' && player.massMode === 'base' ? CFG.coh.regen : 0; // anula a regeneração natural
+    player.cohesion -= (STORM.dps + regen) * dt; hint('storm2');
+    if (Math.random() < dt * 2) spillMist(2);
+    if (player.cohesion <= 0) {
+      respawn(); // o aviso vem depois para não ser coberto pelo do respawn
+      stormEnd(`A tempestade dissipou sua bruma · sobreviveu ${fmtTime(STORM.elapsed)} (fase ${Math.min(STORM.phase + 1, N)}/${N})`); return;
+    }
+  }
+  // inimigos acordados fora da zona perdem vigor (e fogem para dentro)
+  for (const e of enemies) {
+    if (e.dead || e.removed || e.body.asleep) continue;
+    const b = e.body;
+    if (zoneDist(b.pos.x, b.pos.z) <= STORM.cur.r) continue;
+    e.hp -= STORM.dps * SC.enemyMul * dt; e.flash = 0.05; e.hpShow = 2;
+    if (e.type === 'hunter' && e.state !== 'alert' && e.state !== 'attack') { // usa os saltos de aço para voltar
+      e.lastSeen.set(STORM.cur.x, b.pos.y, STORM.cur.z); if (e.state === 'patrol') e.state = 'search'; e.aware = Math.max(e.aware, 0.4); e.lostT = Math.max(e.lostT, 1);
+    }
+    if (e.hp <= 0) { // a tempestade ergue e rasga o corpo (ragdoll)
+      e.lastHit = _zd.set(b.pos.x - STORM.cur.x, 0, b.pos.z - STORM.cur.z).normalize().multiplyScalar(4).setY(7).multiplyScalar(e.T.mass).clone(); e.lastHitT = simTime;
+      killEnemy(e, 'tempestade'); STORM.kills++;
+    }
+  }
+  // raios na parede mais próxima (som 3D + luz)
+  STORM.crackT -= dt;
+  if (STORM.crackT <= 0) {
+    STORM.crackT = 1.5 + Math.random() * 4;
+    const a = Math.atan2(p.z - STORM.cur.z, p.x - STORM.cur.x) + (Math.random() - 0.5) * 0.9;
+    _zd.set(STORM.cur.x + Math.cos(a) * STORM.cur.r, 30 + Math.random() * 60, STORM.cur.z + Math.sin(a) * STORM.cur.r);
+    if (Math.abs(STORM.edge) < 160) { sound.stormCrack(_zd); if (Math.abs(STORM.edge) < 40) addTrauma(0.12); }
+  }
+}
+function renderStorm() {
+  if (!stormWall.visible) return;
+  const c = STORM.cur;
+  stormWall.position.set(c.x, SC.wallH / 2 - 40, c.z); stormWall.scale.set(c.r, SC.wallH, c.r);
+  stormMat.uniforms.uC.value.set(c.x, 0, c.z); stormMat.uniforms.uR.value = c.r;
+  stormMat.uniforms.uIn.value = 1 - STORM.out;
+  // som: rugido no ponto da parede mais próximo da câmera
+  if (sound.ready && sound.stormE) {
+    const cp = camera.position, a = Math.atan2(cp.z - c.z, cp.x - c.x);
+    _zd.set(c.x + Math.cos(a) * c.r, Math.max(cp.y, H(cp.x, cp.z) + 4), c.z + Math.sin(a) * c.r);
+    sound.place(sound.stormE.p, _zd, 0.1);
+    const near = clamp(1 - Math.abs(STORM.edge) / 220, 0, 1);
+    sound.set(sound.stormE.g.gain, 0.15 + 1.1 * near * near, 0.3);
+    sound.set(sound.stormIn.gain, STORM.out * 0.35, 0.4); sound.set(sound.stormInF.frequency, 250 + 200 * Math.sin(performance.now() / 700), 0.3);
+  }
+}
+// detritos da tempestade ao redor da câmera (mesma draw call das partículas)
+const STP = 180, stpBase = new Float32Array(STP * 3).map(() => Math.random() * 40);
+function stormParticles(cp, t) {
+  const k = STORM.vis; if (k < 0.02) return;
+  const n = Math.floor(STP * k);
+  for (let i = 0; i < n; i++) {
+    const j = i * 3, sp = 9 + (i % 5) * 4;
+    const x = cp.x + ((((stpBase[j] + t * sp) % 40) + 40) % 40) - 20, y = cp.y + ((((stpBase[j + 1] - t * 3) % 40) + 40) % 40) - 20 + 2 * Math.sin(t * 2 + i);
+    const z = cp.z + ((((stpBase[j + 2] + t * sp * 0.4) % 40) + 40) % 40) - 20;
+    const fl = 0.5 + 0.5 * Math.sin(t * 9 + i * 2.1), hot = i % 7 === 0 ? 2.4 : 1;
+    pPush(x, y, z, i % 7 === 0 ? 0.06 : 0.12, 0.55 * hot, 0.3 * hot + 0.4 * fl, 1.2 * hot, (0.25 + 0.5 * fl) * k);
+  }
+}
+function enemyStormSteer(e, b, want) { // gancho no updateEnemies: fora da zona, corre para dentro
+  if (!STORM.on || e.state === 'attack' || e.state === 'stun' || (e.state === 'alert' && e.seen)) return null;
+  return stormWant(b.pos, want);
+}
+
+// ---------- 4. PASSOS 3D E ESTADO MUSICAL ----------
+let mus10 = { danger: false, flight: false, paused: false };
+function updateSound10(dt) {
+  if (!sound.ready) return;
+  sound.amb3DTick(dt);
+  const cp = camera.position; let danger = STORM.on && STORM.edge < 15;
+  for (const e of enemies) {
+    if (e.dead || e.removed || e.body.asleep) continue;
+    const b = e.body, d = b.pos.distanceTo(cp);
+    if ((e.state === 'alert' || e.state === 'attack') && d < 45) danger = true;
+    if (!b.grounded || b.wet > 0.5 || d > 45) continue;
+    const hs = Math.hypot(b.vel.x, b.vel.z); if (hs < 0.8) continue;
+    e.stepPh = (e.stepPh || 0) + hs * dt / (0.9 + e.T.half.y * 0.8);
+    if (e.stepPh >= 1) { e.stepPh -= 1; sound.step(b.pos, e, hs); }
+  }
+  if (simTime - (player.hurtT || -99) < 4) danger = true;
+  const b = player.body, air = simTime - player.lastGround > 0.25, sp = b.vel.length();
+  mus10.danger = playing && danger;
+  mus10.flight = playing && ((air && sp > 11) || (player.steel.power > 0.6 && sp > 9) || sp > 18);
+  mus10.paused = !playing;
+  music.update(dt, mus10);
+}
+
+// ---------- 5. MINIMAPA CIRCULAR ----------
+const MM = { cv: null, g: null, base: null, size: 172, zoom: 1, zooms: [70, 140, 280], t: 0, cap: null };
+function buildMinimapBase() {
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d'), img = g.createImageData(N, N), d = img.data, w = {};
+  const BC = { plains: [104, 134, 86], canyon: [158, 136, 104], coast: [214, 200, 158], volcano: [62, 55, 54] };
+  const S = 640 / N;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = -320 + (i + 0.5) * S, z = -320 + (j + 0.5) * S, h = H(x, z), k = (j * N + i) * 4;
+    let r, gg, bb;
+    if (waterAt(x, z)) { const dep = clamp((SEA - h) / 9, 0, 1); r = lerp(70, 18, dep); gg = lerp(150, 72, dep); bb = lerp(178, 118, dep); }
+    else {
+      WORLD.weights(x, z, w); r = gg = bb = 0;
+      for (const bn of BIOMES) { const c = BC[bn], q = w[bn] || 0; r += c[0] * q; gg += c[1] * q; bb += c[2] * q; }
+      const sh = clamp(1 + (H(x - S, z - S) - H(x + S, z + S)) * 0.09, 0.55, 1.45), el = clamp(0.85 + h * 0.006, 0.8, 1.2);
+      r *= sh * el; gg *= sh * el; bb *= sh * el;
+      if (Math.hypot(x - VC[0], z - VC[1]) < CR * 0.55) { r = r * 0.7 + 70; gg *= 0.75; } // brasa da caldeira
+      if (inTower(x, z)) { r = gg = bb = 120; }
+    }
+    d[k] = r; d[k + 1] = gg; d[k + 2] = bb; d[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return cv;
+}
+function buildMinimap() {
+  const wrap = $('minimap'); if (!wrap) return;
+  MM.cv = wrap.querySelector('canvas'); MM.cap = $('mmCap');
+  const dpr = Math.min(devicePixelRatio || 1, 2); MM.size = wrap.clientWidth || 172;
+  MM.cv.width = MM.cv.height = Math.round(MM.size * dpr); MM.g = MM.cv.getContext('2d'); MM.dpr = dpr;
+  MM.base = buildMinimapBase();
+  wrap.addEventListener('click', cycleMinimapZoom);
+}
+function cycleMinimapZoom() { MM.zoom = (MM.zoom + 1) % MM.zooms.length; MM.t = 0; toast(`Minimapa: raio de ${MM.zooms[MM.zoom]} m (V)`); }
+function updateMinimap(dt) {
+  if (!started) return;
+  if (!MM.g) { buildMinimap(); if (!MM.g) return; }
+  MM.t -= dt; if (MM.t > 0) return; MM.t = 1 / 15;
+  const g = MM.g, R = MM.cv.width / 2, view = MM.zooms[MM.zoom], s = R / view, p = player.body.pos, yaw = camState.yaw;
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const toS = (x, z) => { const dx = x - p.x, dz = z - p.z; return [R + (dx * cs - dz * sn) * s, R + (dx * sn + dz * cs) * s]; };
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 2 * R, 2 * R);
+  g.save(); g.beginPath(); g.arc(R, R, R - 1, 0, Math.PI * 2); g.clip();
+  g.fillStyle = '#1a2230'; g.fillRect(0, 0, 2 * R, 2 * R);
+  // terreno (rotacionado com a câmera: a frente aponta para cima)
+  g.save(); g.translate(R, R); g.rotate(yaw); g.scale(s, s); g.translate(-p.x, -p.z);
+  g.imageSmoothingEnabled = true; g.drawImage(MM.base, -320, -320, 640, 640);
+  if (STORM.on) { // área da tempestade (fora do anel) + próximo anel tracejado
+    const c = STORM.cur, n = STORM.to;
+    g.beginPath(); g.rect(c.x - 2000, c.z - 2000, 4000, 4000); g.arc(c.x, c.z, c.r, 0, Math.PI * 2, true);
+    g.fillStyle = 'rgba(120,50,220,0.38)'; g.fill();
+    g.beginPath(); g.arc(c.x, c.z, c.r, 0, Math.PI * 2); g.lineWidth = 2.6 * MM.dpr / s; g.strokeStyle = '#c58bff'; g.stroke();
+    if (STORM.mode !== 'final') { g.beginPath(); g.arc(n.x, n.z, n.r, 0, Math.PI * 2); g.setLineDash([5 / s, 4 / s]); g.lineWidth = 1.6 * MM.dpr / s; g.strokeStyle = '#ffffff'; g.stroke(); g.setLineDash([]); }
+  }
+  g.restore();
+  const u = MM.dpr, inView = (q) => (q[0] - R) ** 2 + (q[1] - R) ** 2 < (R - 4 * u) ** 2;
+  // âncoras de aço (estáticas e metais pesados)
+  g.fillStyle = '#5aa0ff';
+  for (const m of metals) {
+    if (m.kind === 'Inimigo') continue;
+    const c = m.body ? m.body.pos : m.box.center;
+    if (m.body && m.body.mass < 60) continue;
+    if (Math.abs(c.x - p.x) > view || Math.abs(c.z - p.z) > view) continue;
+    const q = toS(c.x, c.z); if (!inView(q)) continue;
+    g.fillRect(q[0] - 1.8 * u, q[1] - 1.8 * u, 3.6 * u, 3.6 * u);
+  }
+  // santuários, obeliscos e torre
+  g.font = `${10 * u}px Sora,system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const S of SH.list) { if (S.done || S.hidden) continue; const q = toS(S.pos.x, S.pos.z); if (inView(q)) { g.fillStyle = '#f2c86b'; g.fillText('✧', q[0], q[1]); } }
+  for (const O of OBELISKS) {
+    const q = toS(O.pos.x, O.pos.z); if (!inView(q)) continue;
+    g.save(); g.translate(q[0], q[1]); g.rotate(Math.PI / 4); g.fillStyle = hexCss(GAME_CONFIG.elements[O.type].glow); g.globalAlpha = O.active ? 1 : 0.65;
+    g.fillRect(-3.2 * u, -3.2 * u, 6.4 * u, 6.4 * u); g.restore();
+  }
+  // inimigos próximos
+  for (const e of enemies) {
+    if (e.dead || e.removed) continue;
+    const c = e.body.pos; if (Math.abs(c.x - p.x) > view || Math.abs(c.z - p.z) > view) continue;
+    const q = toS(c.x, c.z); if (!inView(q)) continue;
+    const hot = e.state === 'alert' || e.state === 'attack';
+    g.beginPath(); g.arc(q[0], q[1], (e.type === 'hunter' || e.type === 'colossus' ? 4 : 3) * u, 0, Math.PI * 2);
+    g.fillStyle = e.type === 'hunter' ? '#ff4fd8' : hot ? '#ff4a3a' : '#ff9a6a'; g.fill();
+    if (hot) { g.lineWidth = 1.2 * u; g.strokeStyle = '#fff'; g.stroke(); }
+  }
+  // seta para a zona segura quando ela está fora da vista
+  if (STORM.on) {
+    const n = STORM.mode === 'final' ? STORM.cur : STORM.to, q = toS(n.x, n.z);
+    if (!inView(q)) { const a = Math.atan2(q[1] - R, q[0] - R); g.save(); g.translate(R + Math.cos(a) * (R - 10 * u), R + Math.sin(a) * (R - 10 * u)); g.rotate(a); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(7 * u, 0); g.lineTo(-4 * u, -5 * u); g.lineTo(-4 * u, 5 * u); g.fill(); g.restore(); }
+  }
+  // jogador (centro, aponta para cima) e o "N" na borda
+  g.fillStyle = '#e9f3ff'; g.strokeStyle = '#4da3ff'; g.lineWidth = 1.5 * u;
+  g.beginPath(); g.moveTo(R, R - 7 * u); g.lineTo(R + 5 * u, R + 5 * u); g.lineTo(R, R + 2.5 * u); g.lineTo(R - 5 * u, R + 5 * u); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  g.font = `600 ${11 * u}px Sora,system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const nx = R + sn * (R - 9 * u), ny = R - cs * (R - 9 * u);
+  g.fillStyle = 'rgba(10,14,22,.75)'; g.beginPath(); g.arc(nx, ny, 7.5 * u, 0, Math.PI * 2); g.fill(); g.fillStyle = '#f2c86b'; g.fillText('N', nx, ny + 0.5 * u);
+  const cap = `${view} m · ♪ ${MUSIC_NAME[music.state] || ''}`; if (MM.cap && MM.cap.textContent !== cap) MM.cap.textContent = cap;
+}
+
+// HUD da tempestade (sob a bússola)
+const STHUD = { el: null, t: 0, html: '' };
+function updateStormHud(dt) {
+  if (!STHUD.el) STHUD.el = $('stormHud');
+  STHUD.t -= dt; if (STHUD.t > 0) return; STHUD.t = 0.1;
+  const el = STHUD.el; el.classList.toggle('on', STORM.on);
+  if (!STORM.on) return;
+  const N = SC.phases.length, p = player.body.pos, n = STORM.mode === 'final' ? STORM.cur : STORM.to;
+  const what = STORM.mode === 'wait' ? `fecha em ${fmtTime(STORM.t)}` : STORM.mode === 'shrink' ? `fechando · ${fmtTime(STORM.t)}` : `zona final · ${fmtTime(Math.max(0, STORM.t))}`;
+  const dSafe = Math.max(0, Math.hypot(n.x - p.x, n.z - p.z) - n.r);
+  const rel = Math.atan2(Math.sin(bearing(n.x - p.x, n.z - p.z) - camState.yaw), Math.cos(bearing(n.x - p.x, n.z - p.z) - camState.yaw));
+  const out = STORM.edge < 0;
+  const html = `<b>⟁ Tempestade de Dissipação</b><span>Fase ${Math.min(STORM.phase + 1, N)}/${N} · ${what}</span>`
+    + `<span class="${out ? 'bad' : ''}">${out ? `FORA DA ZONA · −${STORM.dps} coesão/s` : dSafe > 0 ? 'Próxima zona' : 'Dentro da próxima zona'}${dSafe > 0 || out ? ` · <i style="transform:rotate(${(-rel).toFixed(2)}rad)">↑</i> ${Math.round(out ? -STORM.edge : dSafe)} m` : ''}</span>`;
+  if (html !== STHUD.html) { STHUD.html = html; el.innerHTML = html; }
+  el.classList.toggle('out', out);
+}
+
+// ---------- 6. CONFIGURAÇÕES GRÁFICAS RÁPIDAS (menu de pausa) ----------
+const GSET = { shadows: 'high', bloom: true, particles: 1 };
+try { Object.assign(GSET, JSON.parse(localStorage.getItem('bruma.gfx') || '{}')); } catch { /* sem storage */ }
+function applyGfxSettings(save) {
+  const sh = GSET.shadows;
+  sun.castShadow = sh !== 'off';
+  const ms = sh === 'low' ? 1024 : 2048;
+  if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  renderer.shadowMap.type = sh === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; renderer.shadowMap.needsUpdate = true;
+  GFX.st.userBloom = GSET.bloom; GFX.applyQuality();
+  PDENS = GSET.particles;
+  if (save) try { localStorage.setItem('bruma.gfx', JSON.stringify(GSET)); } catch { /* sem storage */ }
+}
+function bindSettings() {
+  const sS = $('shadowS'), bC = $('bloomC'), pS = $('partS'), mR = $('musR'), zB = $('stormBtn');
+  sS.value = GSET.shadows; bC.checked = GSET.bloom; pS.value = String(GSET.particles); mR.value = Math.round(music.vol * 100);
+  sS.addEventListener('change', () => { GSET.shadows = sS.value; applyGfxSettings(true); });
+  bC.addEventListener('change', () => { GSET.bloom = bC.checked; applyGfxSettings(true); });
+  pS.addEventListener('change', () => { GSET.particles = +pS.value; applyGfxSettings(true); });
+  mR.addEventListener('input', () => { sound.init(); music.setVolume(mR.value / 100); });
+  zB.addEventListener('click', (e) => { e.stopPropagation(); toggleStorm(); });
+  applyGfxSettings(false);
+}
+function updateStormBtn() { const b = $('stormBtn'); if (b) b.textContent = STORM.on ? 'Encerrar Zona de Dissipação' : 'Simular Zona de Dissipação'; }
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'KeyZ' && playing) toggleStorm();
+  if (e.code === 'KeyV' && started) cycleMinimapZoom();
+});
+Object.assign(HINTS, {
+  storm: ['Tempestade de Dissipação', 'A parede de energia fecha em fases até a zona segura (anel branco tracejado no minimapa). Fora dela a coesão drena: use âncoras de aço e troque de bruma para cruzar os biomas no caminho.'],
+  storm2: ['Fora da zona!', 'A tempestade drena sua coesão a cada segundo. Siga a seta do painel da tempestade; empurre metais atrás de você para voar até o anel.'],
+});
+
+// ---------- 7. LAÇO DA ETAPA 10 ----------
+function updateStage10(dt) {
+  if (playing && !guideOpen) updateStorm(dt);
+  renderStorm();
+  updateSound10(dt);
+  updateMinimap(dt);
+  updateStormHud(dt);
+}
+bindSettings();
 
 /* =====================================================================
    12. LAÇO PRINCIPAL
@@ -6133,6 +6817,7 @@ function frame(now) {
   flushParticles(now); // todas as partículas: 1 draw call
   GFX.update(dt, now); // Etapa 8: ciclo dia/noite, luzes, névoa, uniforms dos shaders, qualidade
   updateHints(playing ? dt : 0);
+  updateStage10(dt); // Etapa 10: tempestade, áudio 3D + trilha, minimapa, HUD da zona
   // áudio: camadas contínuas seguem o estado do jogador
   if (sound.ready) {
     const st = player.steel;
@@ -6159,7 +6844,7 @@ addEventListener('resize', onResize); onResize();
 window.BRUMA = { STATE, GAME_CONFIG, WORLD, FIELD, FEAT, H, geysers, equipMist, get parts() { return PARTS.count; }, player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
   enemies, evo, essences, sound, stats, showSummary, get trauma() { return trauma; }, get fallen() { return fallen; }, startPlay, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
-  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; }, get simTime() { return simTime; }, PHYS9, DESTR, critical, whipRelease, groundPound, GFX, MIST_U, hemi, sun, scene, renderer };
+  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; }, get simTime() { return simTime; }, PHYS9, DESTR, critical, whipRelease, groundPound, STORM, stormWall, stormStart, stormEnd, music, MM, GSET, applyGfxSettings, SHORE, GFX, MIST_U, hemi, sun, scene, renderer };
 applyLevel(1, false);
 $('goBtn').addEventListener('click', startPlay);
 document.getElementById('goBtn').textContent = 'JOGAR';
@@ -6172,3 +6857,114 @@ setTimeout(() => { const b = document.getElementById('goBtn'); if (b && b.textCo
 </script>
 </body>
 </html>
+<!--
+=========================================================================================
+  GUIA TÉCNICO · MIGRAÇÃO BRUMA (Three.js) → ROBLOX STUDIO (Luau)
+  Etapa 10 · mapa de módulos para o futuro Battle Royale multijogador
+=========================================================================================
+
+  0. PRINCÍPIOS
+  - Servidor autoritativo: física dos objetos de aço, dano, coesão, zona e IA rodam no
+    servidor. O cliente só desenha, toca sons e envia intenções (RemoteEvents).
+  - Unidades: 1 m aqui ≈ 3,57 studs (1 stud = 0,28 m). Converta posições, velocidades e
+    acelerações (×3,57). A gravidade padrão do Workspace (196,2 studs/s² ≈ 55 m/s²) é forte
+    demais: CFG.gravity = 22 m/s² vira Workspace.Gravity ≈ 78,5 studs/s².
+  - O passo fixo de 1/120 s (CFG.dt) vira RunService.Stepped / PreSimulation no servidor.
+
+  1. DADOS PUROS → ReplicatedStorage
+  | Aqui (JS)                        | Roblox                                                      |
+  |----------------------------------|-------------------------------------------------------------|
+  | CFG, GAME_CONFIG (física, câmera,| ReplicatedStorage/Config/*.lua (ModuleScripts que devolvem   |
+  |  mundo, elementos, inimigos,     |  tabelas). Lidos pelo servidor e pelo cliente.               |
+  |  phys, storm, sky)               |                                                             |
+  | GameState.serialize()            | ServerScriptService/Data/ProfileService → DataStoreService   |
+  | QuestManager.serialize()         |  (salvar JSON igual ao atual; chave = UserId)                |
+  | ELEMENTS / LEVELS / BRAINS (dados)| ReplicatedStorage/Shared/Elements.lua, Levels.lua           |
+  | Remotes (novo)                   | ReplicatedStorage/Remotes: SteelInput, ArmInput, MistSwap,   |
+  |                                  |  StormState (RemoteEvent), GetProfile (RemoteFunction)       |
+
+  2. SIMULAÇÃO → ServerScriptService
+  | Aqui (JS)                                   | Roblox                                             |
+  |---------------------------------------------|----------------------------------------------------|
+  | physicsStep / resolve / onImpact            | Física nativa (Parts + CollisionGroups). Impactos   |
+  |                                             |  via BasePart.Touched + AssemblyLinearVelocity para |
+  |                                             |  p = m·v. Limites (GAME_CONFIG.phys) num Heartbeat. |
+  | Alomancia (updateTargeting, força de aço)   | Servidor: VectorForce ou LinearVelocity            |
+  |  ação e reação reais                        |  (ForceLimitsEnabled, MaxForce = massa × maxAccel)  |
+  |                                             |  aplicada no jogador E no metal (reação).          |
+  | Voo de aço / impulso / jatos (impulsos)     | BasePart:ApplyImpulse() no servidor (dono de rede)  |
+  | Braços de bruma (mola-amortecedor)          | SpringConstraint ou AlignPosition (Responsiveness)  |
+  |                                             |  + RigidConstraint ao agarrar                       |
+  | Corpos articulados (alavanca, ponte, turbina)| HingeConstraint (ActuatorType Servo/None,          |
+  |                                             |  LimitsEnabled)                                     |
+  | Cabos de aço da ponte e dos lustres         | RopeConstraint; quebrar = Destroy() ao passar do    |
+  |                                             |  limite de força (medido por tensão no Heartbeat)   |
+  | Destrutíveis (fragmentize, collapse)        | Parts pré-fraturados ancorados; ao quebrar:         |
+  |                                             |  Anchored=false + ApplyImpulse; Debris:AddItem 12 s |
+  | Ragdoll Verlet (startRagdoll)               | BallSocketConstraints entre Motor6Ds desligados     |
+  |                                             |  (Humanoid:ChangeState(Physical))                   |
+  | IA: updateEnemies + BRAINS[tipo]            | ServerScriptService/AI/<Tipo>.lua (máquina de       |
+  |                                             |  estados) + PathfindingService; visão = Raycast     |
+  | QuestManager, Obeliscos, Santuários         | ServerScriptService/Quests (ModuleScripts),         |
+  |                                             |  ProximityPrompt nos obeliscos/baús                 |
+  | Tempestade de Dissipação (STORM)            | ServerScriptService/Storm.lua: fases de           |
+  |                                             |  GAME_CONFIG.storm, centro/raio replicados por      |
+  |                                             |  atributos (Workspace:SetAttribute) ou StormState;  |
+  |                                             |  dano por Heartbeat em quem estiver fora (coesão =  |
+  |                                             |  atributo do jogador; inimigos = Humanoid.Health)   |
+  | Gêiseres, correntes ascendentes             | Parts invisíveis com VectorForce ativado por fase   |
+  | WorldGenerator (Simplex + seed)             | Servidor: math.noise / Random.new(seed) →          |
+  |                                             |  Terrain:WriteVoxels (biomas = materiais) ou        |
+  |                                             |  EditableMesh para o heightfield em blocos          |
+
+  3. CLIENTE → StarterPlayer/StarterPlayerScripts (LocalScripts) e StarterGui
+  | Aqui (JS)                                   | Roblox                                             |
+  |---------------------------------------------|----------------------------------------------------|
+  | Entrada (teclado/mouse, modo contextual)    | ContextActionService (Z, V, G, X, 1–4, Shift...)   |
+  | Câmera 3ª pessoa com mola                   | StarterPlayerScripts/CameraController (Camera       |
+  |                                             |  Scriptable + RenderStepped, raycast de colisão)   |
+  | Mira e linhas azuis de aço (updateLines)    | Beam entre Attachments (jogador ↔ metal), Width e   |
+  |                                             |  LightEmission pela força; Highlight no alvo        |
+  | Corpo de metaballs + shader de bruma        | EditableMesh (malha deformada por ruído no cliente) |
+  |                                             |  ou MeshParts + SurfaceAppearance; Fresnel ≈        |
+  |                                             |  Highlight/ForceField material                      |
+  | Tentáculos (cadeia FABRIK de 12 nós)        | Cliente: Bones de um MeshPart esticado ou cadeia de |
+  |                                             |  Parts com Beams curvos (CurveSize0/1); o servidor  |
+  |                                             |  só recebe os apoios (força de escalada)            |
+  | Partículas unificadas (1 draw call)         | ParticleEmitter por efeito (Rate × densidade do     |
+  |                                             |  menu); ambiente do bioma = emissor preso à câmera  |
+  | Parede da tempestade (shader de energia)    | MeshPart cilíndrico (sem colisão) com Texture       |
+  |                                             |  animada (OffsetStudsV) + Beams de raio; o anel do  |
+  |                                             |  minimapa lê os atributos replicados                |
+  | Pós-processamento (bloom, grade, choque)    | Lighting: BloomEffect, ColorCorrectionEffect       |
+  |                                             |  (TintColor violeta fora da zona), BlurEffect curto |
+  |                                             |  no hitstop; Atmosphere para a névoa do bioma       |
+  | Ciclo dia/noite                             | Lighting.ClockTime animado no servidor (replica)    |
+  | Água em shader                              | Terrain Water (WaterWaveSize/Speed/Transparency)    |
+  | SoundEngine (Web Audio, PannerNode HRTF)    | SoundService + Sound dentro de Attachments/Parts    |
+  |                                             |  (o 3D é automático: RollOffMinDistance =           |
+  |                                             |  refDistance, RollOffMode InverseTapered);          |
+  |                                             |  síntese → samples curtos + PitchShiftSoundEffect,   |
+  |                                             |  EqualizerSoundEffect, ReverbSoundEffect (caverna)  |
+  | Trilha adaptativa (3 camadas)               | 3 Sounds em loop no mesmo BPM numa SoundGroup;      |
+  |                                             |  crossfade de Volume com TweenService pelo estado   |
+  |                                             |  (exploração / voo / combate)                       |
+  | HUD modular (HUD.add({build, update}))      | StarterGui/ScreenGui por módulo (Frames);           |
+  |                                             |  cada módulo = ModuleScript com Build/Update        |
+  | Minimapa circular (canvas 2D)               | ScreenGui + ViewportFrame (vista de cima) ou        |
+  |                                             |  ImageLabel do mapa pré-renderizado + UICorner      |
+  |                                             |  (CornerRadius 0.5) e Rotation = -yaw da câmera     |
+  | Menu de pausa (sombras, bloom, partículas)  | Lighting.GlobalShadows / ShadowSoftness,           |
+  |                                             |  BloomEffect.Enabled, multiplicador de Rate dos      |
+  |                                             |  ParticleEmitters; salvos em atributos do jogador   |
+
+  4. FLUXO DE UMA PARTIDA (Battle Royale)
+  1) Lobby (ServerScriptService/Match.lua) teleporta N jogadores; cada um escolhe a bruma.
+  2) Storm.lua inicia as fases de GAME_CONFIG.storm e replica centro/raio a cada 0,2 s.
+  3) Coesão = vida: dano da zona, de inimigos e de outros jogadores (p = m·v dos metais
+     empurrados) é validado no servidor; o cliente só mostra.
+  4) Abates dão essências (evolução da partida); o último com coesão vence.
+  5) Antitrapaça: o servidor limita força, velocidade e alcance alomântico com os mesmos
+     tetos de GAME_CONFIG.phys (maxAccel, ragMaxSpeed, bound, ceiling).
+=========================================================================================
+-->
