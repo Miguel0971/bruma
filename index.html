@@ -248,7 +248,7 @@ details summary{cursor:pointer;color:var(--ink);margin-bottom:10px}
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 8 · Atmosfera</small><small id="todV"></small></div>
+  <div class="brand">BRUMA<small>Etapa 9 · Física</small><small id="todV"></small></div>
   <div id="hurt"></div>
   <div id="lvBanner"><b id="lvTitle"></b><span id="lvText"></span></div>
   <div id="reticle"><svg viewBox="-22 -22 44 44">
@@ -418,6 +418,11 @@ const GAME_CONFIG = {
   },
   energy: { max: 100, regen: 9, affinityMul: 1.8, jet: 18, climb: 7, heat: 10, wave: 25 },
   foes: { waveRadius: 12, waveDmg: 22 },
+  // Etapa 9: física avançada (limiares em kg·m/s, energias em J)
+  phys: { maxAccel: 900, maxCorr: 0.6, bound: 330, ceiling: 400, tentForceCap: 6,
+    woodNeed: 500, stoneNeed: 1500, bridgeNeed: 900, cableHitP: 250, cableForce: 700, cableRate: 1.2, poundP: 2400,
+    fragMaxSpeed: 18, fragLife: 12, maxFrags: 90, lusterMass: 380, whipGain: 0.3, maxSpin: 25,
+    critE: 9000, critFull: 40000, hitstop: 0.04, ragMaxLaunch: 22, ragMaxSpeed: 40 },
   // Etapa 8: atmosfera. dayLength = segundos por dia completo (ciclo acelerado); start = fração do dia (0,25 = nascer do sol)
   sky: { dayLength: 360, start: 0.34, fogDensity: 0.0058, lineGlow: [1.5, 3.4],
     bloom: { strength: 0.42, radius: 0.5, threshold: 1.6, nightStrength: 0.75, nightThreshold: 0.9 } },
@@ -954,7 +959,7 @@ function farBodies(A, B) {
 function resolve(A, B, n, depth) {
   const iA = A.invMass, iB = B.static ? 0 : B.invMass, iS = iA + iB;
   if (iS <= 0) return;
-  const corr = Math.max(depth - 0.003, 0) / iS * 0.9;
+  const corr = Math.min(Math.max(depth - 0.003, 0), GAME_CONFIG.phys.maxCorr) / iS * 0.9; // Etapa 9: sem "explosões" de penetração
   A.pos.addScaledVector(n, -corr * iA);
   if (iB) B.pos.addScaledVector(n, corr * iB);
 
@@ -1018,16 +1023,19 @@ function physicsStep(dt) {
   geyserForces(dt); // Etapa 5: colunas de vapor
   draftForces(); // Etapa 6: correntes ascendentes de magma
   for (const b of bodies) {
-    if (b.ghost || b.asleep) { b.force.set(0, 0, 0); continue; } // lança na mão / corpo dormindo (longe)
+    if (b.ghost || b.asleep) { if (b.rag) b.rag.J.addScaledVector(b.force, dt); b.force.set(0, 0, 0); continue; } // lança na mão / corpo dormindo / ragdoll recebe o impulso
     applyWater(b, dt); // empuxo + arrasto
     b.prev.copy(b.pos);
     const sp = b.vel.length();
     b.force.addScaledVector(b.vel, -b.drag * sp);           // arrasto quadrático
+    const fl = b.force.length(), fmax = b.mass * GAME_CONFIG.phys.maxAccel; // Etapa 9: força máxima
+    if (fl > fmax) b.force.multiplyScalar(fmax / fl);
     b.vel.addScaledVector(b.force, b.invMass * dt);
     b.vel.y -= CFG.gravity * b.gScale * dt;
     const sp2 = b.vel.length();
     if (sp2 > CFG.maxSpeed) b.vel.multiplyScalar(CFG.maxSpeed / sp2);
     b.pos.addScaledVector(b.vel, dt);
+    stabilize(b); // Etapa 9: NaN e limites do mapa
     b.force.set(0, 0, 0);
     b.grounded = false;
   }
@@ -1041,6 +1049,7 @@ function physicsStep(dt) {
       const rr = A.bound + 0.3, near = staticsNear(A.pos.x - rr, A.pos.z - rr, A.pos.x + rr, A.pos.z + rr); // grade espacial
       for (let k = 0; k < near.length; k++) {
         const S = near[k];
+        if (S.nocol) continue; // Etapa 9: caixas-alvo dos cabos
         if (S.grate && A.isPlayer && mistPass) continue; // a bruma flui pela grade
         if (S.porous && A.isPlayer && fusePass) continue;
         if (far(A, S.center, S.half)) continue;
@@ -2600,6 +2609,7 @@ function playerPreStep(dt) {
 
   // ---- BRAÇOS DE BRUMA (Etapa 2) ----
   armPhysics(b, dt);
+  tentPhysics(b, dt); // Etapa 9: tentáculos empurram/puxam o corpo
 }
 
 // Troca de estado (frame) — dispersar é livre; condensar precisa de espaço
@@ -2817,6 +2827,66 @@ function updateLines(dt, core) {
 }
 
 /* =====================================================================
+   7b. ETAPA 9 — CADEIAS (Verlet multi-segmento + FABRIK)
+   Cada tentáculo/braço é uma cadeia de nós: os nós internos têm inércia e
+   gravidade (Verlet), o FABRIK prende a raiz no corpo e a ponta no apoio,
+   e uma suavização limita a curvatura (curvas orgânicas, estilo Carrion).
+   ===================================================================== */
+const _cm = new V3(), _cm2 = new V3();
+function fabrikPull(P, A, seg) { // põe P a "seg" de A, na direção atual
+  _cm.subVectors(P, A); const L = _cm.length();
+  if (L < 1e-6) { P.copy(A); P.y -= seg; return; }
+  P.copy(A).addScaledVector(_cm, seg / L);
+}
+class Chain {
+  constructor(n) { this.n = n; this.p = []; this.q = []; for (let j = 0; j <= n; j++) { this.p.push(new V3()); this.q.push(new V3()); } this.init = false; }
+  // root/tip fixos; seg = comprimento de cada segmento; grav (m/s²) dá a "barriga" quando frouxo
+  solve(root, tip, seg, dt, t, ph, stiff, grav, wig, ground) {
+    const n = this.n, p = this.p, q = this.q;
+    if (!this.init) { for (let j = 0; j <= n; j++) { p[j].lerpVectors(root, tip, j / n); q[j].copy(p[j]); } this.init = true; }
+    const h = Math.min(dt, 0.033), g = grav * h * h;
+    for (let j = 1; j < n; j++) { // Verlet nos nós internos
+      const P = p[j], Q = q[j], w = wig * h * Math.sin(Math.PI * j / n);
+      const vx = (P.x - Q.x) * 0.9, vy = (P.y - Q.y) * 0.9, vz = (P.z - Q.z) * 0.9;
+      Q.copy(P);
+      P.x += vx + Math.sin(t * 4.1 + j * 0.8 + ph) * w;
+      P.y += vy - g + Math.cos(t * 3.3 + j * 1.1 + ph) * w * 0.6;
+      P.z += vz + Math.sin(t * 3.7 + j * 0.9 + ph * 1.7) * w;
+    }
+    for (let it = 0; it < 3; it++) { // FABRIK: ponta → raiz, raiz → ponta
+      p[n].copy(tip); for (let j = n - 1; j >= 0; j--) fabrikPull(p[j], p[j + 1], seg);
+      p[0].copy(root); for (let j = 1; j <= n; j++) fabrikPull(p[j], p[j - 1], seg);
+    }
+    for (let j = 1; j < n; j++) p[j].lerp(_cm2.addVectors(p[j - 1], p[j + 1]).multiplyScalar(0.5), stiff); // curvatura
+    p[n].copy(tip);
+    if (ground) for (let j = 1; j < n; j++) { const P = p[j]; if (inHole(P.x, P.z)) continue; const gh = H(P.x, P.z) + 0.06; if (P.y < gh) P.y = gh; }
+  }
+  sample(u, out) { const f = clamp(u, 0, 1) * this.n, i = Math.min(this.n - 1, Math.floor(f)); return out.lerpVectors(this.p[i], this.p[i + 1], f - i); }
+}
+// Força física dos tentáculos agarrados: puxam o corpo para o apoio na direção do
+// movimento (arrastar-se) e contra a parede ao escalar; reação no objeto agarrado.
+function tentPhysics(b, dt) {
+  player.tentPull = 0;
+  if (player.mode !== 'cond' || !player.tentCount || b.vel.y > 3) return;
+  const wish = player.wish, wl = wish.length(), now = simTime;
+  const nearWall = now - player.lastWall < 0.3 || player.climbing;
+  const gain = b.grounded && !nearWall ? 0.35 : 1, cap = b.mass * GAME_CONFIG.phys.tentForceCap;
+  let sum = 0;
+  for (const t of tents) {
+    if (!t.on || t.retract || t.ext < 0.85) continue;
+    _cm.subVectors(t.anchor, b.pos); const L = _cm.length(); if (L < 1e-3) continue; _cm.multiplyScalar(1 / L);
+    const stretch = L - t.rest; if (stretch <= 0) continue;
+    let w = wl > 0.1 ? Math.max(0, _cm.dot(wish) / wl) : 0.25;
+    if (player.climbing) w = Math.max(w, 0.6);
+    let F = Math.min(b.mass * 22 * stretch, b.mass * 3) * w * gain;
+    F = Math.min(F, cap - sum); if (F <= 0) break;
+    b.force.addScaledVector(_cm, F); sum += F;
+    if (t.body && !t.body.static && !t.body.ghost) t.body.force.addScaledVector(_cm, -F);
+  }
+  player.tentPull = sum;
+}
+
+/* =====================================================================
    8. CORPO DE BRUMA — metaballs (verlet) + fumaça + tentáculos
    ===================================================================== */
 // Etapa 8: ShaderMaterial procedural (simplex 3D no vértice + Fresnel elemental no fragmento)
@@ -2873,30 +2943,42 @@ const TMAX = 8, TSEG = 12;
 const tentMat = makeMistMaterial({ color: 0x262a33, glow: 0x2f6fe0, amp: 0.35, rel: 1, metal: 0.75 });
 const tentMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), tentMat, TMAX * TSEG);
 tentMesh.castShadow = true; tentMesh.frustumCulled = false; scene.add(tentMesh);
-const tents = Array.from({ length: TMAX }, () => ({ on: false, anchor: new V3(), local: new V3(), body: null, ext: 0, retract: false, ph: Math.random() * 6.28, age: 0, life: 2 }));
+const tents = Array.from({ length: TMAX }, () => ({ on: false, anchor: new V3(), local: new V3(), body: null, ext: 0, retract: false, ph: Math.random() * 6.28, age: 0, life: 2, rest: 1, chain: new Chain(TSEG) }));
 let tentProbeT = 0;
 const _m4 = new THREE.Matrix4(), _s = new V3(), _base = new V3(), _ctrl = new V3(), _pt = new V3(), _perp = new V3();
 
 function updateTentacles(dt, core) {
   const R = player.radius, cond = player.mode === 'cond';
   const reach = (cond ? 1.4 + R * 1.8 : 1.6) * evo.tentReach;
-  // manutenção: tentáculos longe demais se recolhem
+  const wish = player.wish, wl = wish.length();
+  // manutenção + marcha: o apoio que ficou para trás é solto (passo da criatura)
   for (const t of tents) {
     if (!t.on) continue;
     if (t.body) t.anchor.copy(t.body.pos).add(t.local);
     t.age += dt;
     if (t.anchor.distanceTo(core) > reach * 1.35 || t.age > t.life) t.retract = true;
+    if (wl > 0.3 && !t.retract && t.ext >= 1 && _tmp.subVectors(t.anchor, core).dot(wish) / wl < -reach * 0.35) t.retract = true;
     t.ext = clamp(t.ext + (t.retract ? -7 : 4.5) * dt, 0, 1);
     if (t.retract && t.ext <= 0) { t.on = false; t.body = null; }
   }
-  // sondagem: raios procedurais procuram superfícies próximas
+  // posicionamento procedural dos apoios (tendril placement): leque de raios à frente
+  // do movimento — chão adiante, parede adiante, laterais — ou ao redor quando parado
   tentProbeT -= dt;
   if (tentProbeT <= 0) {
-    tentProbeT = 0.05;
-    for (let k = 0; k < 5; k++) {
-      const dir = _d.randomDirection();
-      if (k === 0 && player.wish.lengthSq() > 0) dir.copy(player.wish).add(_tmp.randomDirection().multiplyScalar(0.5)).normalize();
-      if (k === 1) dir.y = -Math.abs(dir.y) - 0.5, dir.normalize();
+    tentProbeT = 0.045;
+    let placed = 0;
+    for (let k = 0; k < 6 && placed < 2; k++) {
+      const dir = _d;
+      if (wl > 0.1) {
+        const f = _tmp.copy(wish).multiplyScalar(1 / wl);
+        if (k === 0) dir.copy(f).multiplyScalar(0.8).add(_tmp2.set(0, -0.75, 0));
+        else if (k === 1) dir.copy(f).add(_tmp2.set(0, 0.35, 0));
+        else if (k === 2) dir.set(f.z, -0.5, -f.x).addScaledVector(f, 0.6);
+        else if (k === 3) dir.set(-f.z, -0.5, f.x).addScaledVector(f, 0.6);
+        else if (k === 4) dir.set(0, -1, 0).addScaledVector(f, 0.3);
+        else dir.randomDirection();
+        dir.add(_tmp2.randomDirection().multiplyScalar(0.25)).normalize();
+      } else { dir.randomDirection(); if (k < 2) { dir.y = -Math.abs(dir.y) - 0.4; dir.normalize(); } }
       const h = raycast(core, dir, reach, OPT_DYN);
       if (!h || h.t < R * 0.5) continue;
       let dup = false;
@@ -2906,6 +2988,7 @@ function updateTentacles(dt, core) {
       for (const t of tents) { if (t.on) active++; else if (!slot) slot = t; }
       if (!slot || active >= evo.tentCap) break;
       slot.on = true; slot.ext = 0; slot.retract = false; slot.age = 0; slot.life = 0.8 + Math.random() * 2.2; slot.body = h.body;
+      slot.rest = Math.max(R * 0.9, h.t * 0.62); slot.chain.init = false; placed++;
       sound.tick(h.point);
       slot.anchor.copy(h.point);
       if (h.body) slot.local.subVectors(h.point, h.body.pos);
@@ -2917,23 +3000,20 @@ function updateTentacles(dt, core) {
     player.tentCount++; player.tentDir.add(_tmp.subVectors(t.anchor, core).normalize());
   }
   if (player.tentCount) player.tentDir.normalize();
-  // render
+  // render: cadeia Verlet + FABRIK de TSEG nós (raiz no corpo, ponta no apoio)
   const now = performance.now() / 1000;
   const thick = cond ? R / 0.6 : 0.45;
   let i = 0;
   for (const t of tents) {
+    if (!t.on || t.ext <= 0) { for (let j = 0; j < TSEG; j++, i++) tentMesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); t.chain.init = false; continue; }
     _d.subVectors(t.anchor, core); const L = _d.length(); _d.multiplyScalar(1 / Math.max(L, 1e-4));
-    _perp.crossVectors(_d, UP); if (_perp.lengthSq() < 1e-4) _perp.set(1, 0, 0); _perp.normalize();
     _base.copy(core).addScaledVector(_d, R * 0.55);
-    _ctrl.lerpVectors(_base, t.anchor, 0.5)
-      .addScaledVector(_perp, Math.sin(now * 3 + t.ph) * 0.18 * L)
-      .addScaledVector(UP, Math.cos(now * 2.3 + t.ph) * 0.12 * L - 0.08 * L);
+    _ctrl.lerpVectors(_base, t.anchor, t.ext); // ponta atual
+    const seg = Math.max(_base.distanceTo(_ctrl) * 1.12, 0.25) / TSEG;
+    t.chain.solve(_base, _ctrl, seg, dt, now, t.ph, 0.3, cond ? 9 : 3, cond ? 0.9 : 1.6, true);
     for (let j = 0; j < TSEG; j++, i++) {
-      if (!t.on || t.ext <= 0) { tentMesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); continue; }
-      const u = ((j + 1) / TSEG) * t.ext, a = 1 - u;
-      _pt.set(0, 0, 0).addScaledVector(_base, a * a).addScaledVector(_ctrl, 2 * a * u).addScaledVector(t.anchor, u * u);
       const sc = lerp(0.15, 0.045, j / (TSEG - 1)) * thick;
-      _m4.makeScale(sc, sc, sc).setPosition(_pt);
+      _m4.makeScale(sc, sc, sc).setPosition(t.chain.p[j + 1]);
       tentMesh.setMatrixAt(i, _m4);
     }
   }
@@ -3083,7 +3163,7 @@ function shootArm(i) {
     else if (h.box.hinge) {
       a.kind = 'hinge'; a.hinge = h.box.hinge;
       a.local.subVectors(h.point, a.hinge.pivot).applyQuaternion(_hq.copy(a.hinge.q).invert());
-    } else a.kind = 'static';
+    } else { a.kind = 'static'; a.sbox = h.box; }
   } else { // errou: o braço chicoteia até o alcance máximo e volta
     a.hit = false; a.kind = null;
     const far = reticleHit();
@@ -3103,7 +3183,7 @@ function freeArm(preferExtra) {
 function releaseArm(i) {
   const a = arms[i];
   a.held = false;
-  if (a.state === 'hold') { armWorldPoint(a, a.point); a.kind = null; a.state = 'retract'; }
+  if (a.state === 'hold') { if (a.kind === 'body') whipRelease(a); armWorldPoint(a, a.point); a.kind = null; a.state = 'retract'; } // Etapa 9: chicote
 }
 function updateArms(dt) {
   for (const a of arms) {
@@ -3115,6 +3195,7 @@ function updateArms(dt) {
         if (a.hit) {
           a.state = 'hold'; a.len = Math.max(CFG.armLenMin, armWorldPoint(a, _ap).distanceTo(player.body.pos));
           sound.grab(_ap);
+          if (a.kind === 'static' && a.sbox && a.sbox.cable) cableHit(a.sbox.cable, 0.55, 'chicote de bruma'); // Etapa 9
           if (a.kind === 'body' && a.body.enemy) whipHit(a.body.enemy); // Etapa 3: chicote de bruma
         }
         else a.state = 'retract';
@@ -3162,27 +3243,27 @@ const ARM_OFF = [[-1, 0.15], [1, 0.15], [-0.6, 0.6], [0.6, 0.6]]; // saída de c
 const armMat = makeMistMaterial({ color: 0x1f232b, glow: 0x6f9cff, amp: 0.3, rel: 1, metal: 0.8 });
 const armMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), armMat, 4 * ASEG);
 armMesh.castShadow = true; armMesh.frustumCulled = false; scene.add(armMesh);
-function renderArms(core) {
+const armChains = [0, 1, 2, 3].map(() => new Chain(10)); // Etapa 9: 10 nós por braço
+function renderArms(core, dt = 1 / 60) {
   const R = player.radius, mist = player.mode === 'mist', now = performance.now() / 1000;
   const maxF = mist ? CFG.armMaxForceMist : CFG.armMaxForce;
   _side.set(Math.cos(camState.yaw), 0, -Math.sin(camState.yaw));
   let k = 0, maxT = 0;
   for (const a of arms) {
-    if (a.state === 'idle') { for (let j = 0; j < ASEG; j++) armMesh.setMatrixAt(k++, _m4.makeScale(0, 0, 0)); continue; }
+    if (a.state === 'idle') { for (let j = 0; j < ASEG; j++) armMesh.setMatrixAt(k++, _m4.makeScale(0, 0, 0)); armChains[a.i].init = false; continue; }
     const P = a.state === 'hold' ? armWorldPoint(a, _ap) : _ap.copy(a.point);
     const off = ARM_OFF[a.i];
     _ab.copy(core).addScaledVector(_side, off[0] * R * 0.45); _ab.y += R * off[1];
     _at.lerpVectors(_ab, P, a.ext);
     const L = _ab.distanceTo(_at), tens = clamp(a.tension / maxF, 0, 1);
     maxT = Math.max(maxT, tens);
-    // ponto de controle: cai (frouxo) e ondula; sob tensão vira linha reta
-    _ac.lerpVectors(_ab, _at, 0.5);
-    _ac.y -= (1 - tens) * 0.22 * L;
-    _ac.addScaledVector(_side, Math.sin(now * 5 + a.i * 2) * 0.08 * L * (1 - tens));
+    // Etapa 9: cadeia Verlet+FABRIK — frouxa ela pende e ondula; sob tensão fica reta
+    const C = armChains[a.i];
+    C.solve(_ab, _at, Math.max(L * (1 + 0.16 * (1 - tens)), 0.2) / C.n, dt, now, a.i * 2, lerp(0.2, 0.5, tens), (1 - tens) * 9, (1 - tens) * 0.8, true);
     const thick = (mist ? 0.55 : R / 0.6) * lerp(1, 0.45, tens) * [1, 1.15, 1.35][evo.level - 1];
     for (let j = 0; j < ASEG; j++) {
-      const u = (j + 1) / ASEG, wv = 1 - u;
-      _pt.set(0, 0, 0).addScaledVector(_ab, wv * wv).addScaledVector(_ac, 2 * wv * u).addScaledVector(_at, u * u);
+      const u = (j + 1) / ASEG;
+      C.sample(u, _pt);
       let sc = lerp(0.17, 0.07, u) * thick;
       if (j >= ASEG - 2) sc *= 1.7; // "garra" na ponta
       armMesh.setMatrixAt(k++, _m4.makeScale(sc, sc, sc).setPosition(_pt));
@@ -3513,7 +3594,12 @@ function hurtEnemy(e, dmg, src) {
 // Chamado pelo solver em todo contato que se aproxima (speed = velocidade normal relativa)
 function onImpact(A, B, speed, n) {
   if (B.static) {
-    if (A.enemy && speed > 7) hurtEnemy(A.enemy, (speed - 7) * 14, 'impacto'); // arremessado contra a parede / queda
+    if (B.destr || B.cable || A.isPlayer) staticImpact(A, B, speed, n); // Etapa 9: destruição / esmagamento
+    if (A.enemy && speed > 7) { // arremessado contra a parede / queda
+      markHit(A.enemy, _ih.copy(n).negate(), A.mass * speed * 0.6);
+      const d = hurtEnemy(A.enemy, (speed - 7) * 14, 'impacto');
+      if (d >= 35) critical(A.pos, 0.5 * A.mass * speed * speed, 'Contra a parede');
+    }
     return;
   }
   const eA = A.enemy, eB = B.enemy;
@@ -3532,8 +3618,14 @@ function onImpact(A, B, speed, n) {
     }
   } else dmg = Math.max(0, p - 100) * 0.45; // arremesso cinético
   const Bi = BRAINS[e.type]; if (Bi && Bi.impact) dmg = Bi.impact(e, o, p, dmg); // postura, placas...
-  if (dmg > 0.5) hurtEnemy(e, dmg, o.isPlayer ? 'corpo' : 'arremesso');
+  if (dmg > 0.5) {
+    markHit(e, _ih.copy(n).multiplyScalar(eA ? -1 : 1), p); // Etapa 9: o ragdoll herda o impulso
+    const d = hurtEnemy(e, dmg, o.isPlayer ? 'corpo' : 'arremesso');
+    if (d >= 35) critical(e.body.pos, 0.5 * o.mass * speed * speed, o.isPlayer ? 'Golpe crítico' : 'Impacto crítico');
+  }
 }
+const _ih = new V3();
+function markHit(e, dir, p) { (e.lastHit ??= new V3()).copy(dir).multiplyScalar(p); e.lastHitT = simTime; }
 function whipHit(e) {
   if (e.dead) return;
   const Bw = BRAINS[e.type]; if (Bw && Bw.whip && !Bw.whip(e)) return;
@@ -3557,6 +3649,7 @@ function killEnemy(e, src) {
   onEnemyKilled(e); // Etapa 7: missões de caçada
   toast(`${e.T.name} derrotado` + (src === 'afogado' ? ' (afundou na armadura)' : fell ? ' (queda)' : src === 'arremesso' ? ' (arremesso cinético)' : ''));
   if (fell) removeEnemy(e);
+  else startRagdoll(e, src); // Etapa 9: corpo articulado em vez de animação rígida
 }
 function removeEnemy(e) {
   if (e.removed) return;
@@ -3581,7 +3674,8 @@ function renderEnemies(alpha, dt) {
     const b = e.body, H = e.T.half, g = e.group;
     g.position.lerpVectors(b.prev, b.pos, alpha);
     g.rotation.y = e.yaw;
-    if (e.dead) {
+    if (e.dead && e.rag) renderRag(e); // Etapa 9
+    else if (e.dead) {
       e.fall = Math.min(1, e.fall + dt * 2.5);
       g.rotation.x = -e.fall * 1.45; g.rotation.z = 0;
       const k = e.deadT > 5.5 ? Math.max(0.01, 1 - (e.deadT - 5.5) / 1.5) : 1; // dissolve
@@ -4920,7 +5014,7 @@ Object.assign(HINTS, {
 });
 function updateSleep() {
   const p = player.body.pos, R2 = CFG.sleepRadius * CFG.sleepRadius;
-  for (const b of bodies) b.asleep = !b.isPlayer && b.pos.distanceToSquared(p) > R2;
+  for (const b of bodies) { b.asleep = !b.isPlayer && b.pos.distanceToSquared(p) > R2; if (b.asleep && !b.ghost) stabilize(b); } // Etapa 9: limites valem até para quem dorme
 }
 
 // ---- Etapa 6: vozes elementais (mesmo motor procedural) ----
@@ -5286,7 +5380,10 @@ const GUIDE = [
     <li><b>Água Marinha + aço:</b> empurre esferas e arpões por baixo d'água; o jato gira turbinas.</li>
     <li><b>Volcanita + aço:</b> puxar ou agarrar aquece metais — resina derrete, sensores térmicos acendem, armaduras queimam.</li>
     <li><b>Obeliscos:</b> EMPURRE a coroa de aço vestindo a bruma do bioma.</li>
-    <li><b>Voo de Aço:</b> alterne puxar e empurrar entre âncoras sem tocar o chão.</li></ul>`],
+    <li><b>Voo de Aço:</b> alterne puxar e empurrar entre âncoras sem tocar o chão.</li>
+    <li><b>Chicote:</b> gire um objeto agarrado e solte (botão) no ápice: a velocidade tangencial ω×r passa para ele.</li>
+    <li><b>Estruturas:</b> madeira podre e pilares fraturados quebram com vigas arremessadas (p = m·v) ou esmagando o chão como Territa + E.</li>
+    <li><b>Cabos de aço:</b> golpe concentrado — força alomântica máxima por ~1 s, dois chicotes (G) ou metal arremessado — derruba pontes e lustres.</li></ul>`],
   ['Inimigos', () => Object.entries(GAME_CONFIG.enemies).map(([k, T]) => `<div class="gf"><b>${T.name}</b><span>${T.tip}</span></div>`).join('')],
   ['Evolução', () => LEVELS.map((L, i) => `<div class="gf ${i < evo.level ? 'on' : ''}"><b>N${i + 1} · ${L.name}</b><span>${L.mut}</span><small>${L.need} essências</small></div>`).join('')],
 ];
@@ -5331,6 +5428,424 @@ SoundEngine.prototype.waveRoar = function (pos) {
 };
 
 /* =====================================================================
+   11b. ETAPA 9 — FÍSICA AVANÇADA
+   - Cadeias Verlet + FABRIK (classe Chain) para tentáculos e braços
+   - Chicote: o momento angular do braço passa ao objeto solto (ω × r)
+   - Estruturas destrutíveis: madeira podre, pilares de rocha fraturada,
+     ponte suspensa por cabos de aço e lustres de ferro (cabos cortáveis)
+   - Ragdoll articulado (Verlet de 5 pontos) nos inimigos derrotados
+   - Hitstop de 40 ms + pulso de onda de choque em golpes críticos
+   Estabilidade: força ≤ m·maxAccel, correção posicional limitada, velocidade
+   ≤ CFG.maxSpeed, guarda contra NaN e contra corpos fora do mapa.
+   ===================================================================== */
+const PH = GAME_CONFIG.phys;
+const _dv = new V3(), _ds = new V3(), _gm9 = new THREE.Matrix4(), _gq9 = new THREE.Quaternion();
+const PHYS9 = { hitstop: 0, lastCrit: -9, crits: 0, broken: 0, snapped: 0, whips: 0, maxWhip: 0 };
+
+// ---------- golpe crítico: hitstop + onda de choque na tela ----------
+function critical(at, E, label) {
+  if (E < PH.critE || simTime - PHYS9.lastCrit < 0.25) return false;
+  PHYS9.lastCrit = simTime; PHYS9.crits++;
+  PHYS9.hitstop = PH.hitstop; // 40 ms de micro-pausa (a renderização continua)
+  const s = clamp(E / PH.critFull, 0.3, 1);
+  GFX.shock(at, s); addTrauma(0.25 + 0.35 * s);
+  if (label) toast(`${label} · ${Math.round(E / 1000)} kJ`);
+  return true;
+}
+
+// ---------- 1. Estruturas destrutíveis ----------
+const DESTR = { structs: [], frags: [], cables: [], lusters: [] };
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const WOOD_MATS = [0x6e5638, 0x5f4a31, 0x7a6243].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.97, envMapIntensity: 0.2 }));
+const FRSTONE_MAT = new THREE.MeshStandardMaterial({ color: 0x9a8f82, roughness: 0.93, envMapIntensity: 0.25, flatShading: true });
+const CRACKLINE_MAT = new THREE.MeshStandardMaterial({ color: 0x8a7f73, roughness: 0.95, emissive: 0x000000 });
+const IRON_MAT = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.85, roughness: 0.45, emissive: 0x2f7dff, emissiveIntensity: 0 });
+const FLAME_MAT = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.6, 0.5) }); // HDR: bloom
+
+function newStruct(kind, name, need, x, z) {
+  const S = { kind, name, need, broken: false, pieces: [], pos: new V3(x, 0, z), density: kind === 'stone' ? 2300 : 380 };
+  DESTR.structs.push(S); return S;
+}
+function piece(S, x, y, z, sx, sy, sz, m) {
+  const s = addStatic(x, y, z, sx, sy, sz, null, { material: m });
+  s.destr = S; S.pieces.push(s); return s;
+}
+function groundAt(x, z) { const h = raycast(_dv.set(x, 60, z), DOWN, 120); return h ? h.point.y : H(x, z); }
+const freeSpot = (x, z, w, g = groundAt(x, z)) => { for (const s of statics) if (s.center.y > -500 && s.center.y + s.half.y > g + 0.3 && s.center.y - s.half.y < g + 8 && Math.abs(s.center.x - x) < s.half.x + w && Math.abs(s.center.z - z) < s.half.z + w) return false; return true; };
+
+// Torre de vigia de madeira podre: 4 postes, plataforma, guarda-corpo e telhado
+function buildWoodTower(x, z) {
+  const S = newStruct('wood', 'Torre de Madeira Podre', PH.woodNeed, x, z), g = footprint(x, z, 4, 4).lo;
+  const W = (i) => WOOD_MATS[i % 3];
+  for (const [dx, dz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) piece(S, x + dx, g + 2.4, z + dz, 0.32, 5.6, 0.32, W(0));
+  for (let k = 0; k < 4; k++) piece(S, x - 1.5 + k, g + 3.6, z, 0.95, 0.18, 3.6, W(k)); // tábuas do piso
+  piece(S, x, g + 4.3, z - 1.65, 3.4, 0.14, 0.14, W(1)); piece(S, x, g + 4.3, z + 1.65, 3.4, 0.14, 0.14, W(2));
+  piece(S, x - 1.65, g + 4.3, z, 0.14, 0.14, 3.4, W(1));
+  for (let k = 0; k < 3; k++) piece(S, x, g + 5.35 + k * 0.05, z - 1.3 + k * 1.3, 4.0, 0.12, 1.4, W(k + 1)); // telhado
+  piece(S, x + 1.6, g + 1.6, z - 1.6, 0.16, 0.16, 0.16, W(0)); // escora
+  S.top = g + 5.6; return S;
+}
+// Pilar de rocha fraturada: tambores empilhados levemente desalinhados
+function buildPillar(x, z, n = 4) {
+  const S = newStruct('stone', 'Pilar de Rocha Fraturada', PH.stoneNeed, x, z), g = footprint(x, z, 2, 2).lo - 0.3;
+  let y = g;
+  for (let k = 0; k < n; k++) {
+    const sx = 1.7 - k * 0.12, sy = 1.6 + (k % 2) * 0.3, ox = Math.sin(k * 2.3) * 0.12, oz = Math.cos(k * 1.7) * 0.12;
+    const s = piece(S, x + ox, y + sy / 2, z + oz, sx, sy, sx, FRSTONE_MAT); y += sy;
+    s.mesh.rotation.y = k * 0.35; // visual: tambores torcidos
+    const crack = new THREE.Mesh(UNIT_BOX, CRACKLINE_MAT); crack.scale.set(sx * 1.02, 0.05, sx * 1.02); crack.position.set(0, sy / 2, 0); s.mesh.add(crack);
+  }
+  S.top = y; return S;
+}
+// Cabo de aço visível (tubo) + caixa-alvo para as linhas alomânticas (sem colisão)
+function addCable(name, pts, onSnap) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(8, pts.length * 4), 0.06, 6, false), steelMat());
+  mesh.castShadow = true; scene.add(mesh);
+  const mid = curve.getPoint(0.5);
+  const box = addStatic(mid.x, mid.y, mid.z, 0.5, 0.5, 0.5, null, { invisible: true });
+  box.nocol = true;
+  const C = { name, mesh, box, strain: 0, snapped: false, onSnap, creakT: 0, msgT: -9, metal: null, mid };
+  box.cable = C;
+  C.metal = { name, mass: Infinity, body: null, box, long: false, mesh, mat: mesh.material, aim: new V3(), dist: 0, kind: 'Cabo · golpe concentrado' };
+  metals.push(C.metal); DESTR.cables.push(C);
+  return C;
+}
+function dropMetal(m) {
+  const i = metals.indexOf(m); if (i >= 0) metals.splice(i, 1);
+  if (player.steel.target === m) { player.steel.target = null; player.steel.locked = false; }
+}
+// Ponte suspensa: dois postes de pedra, tábuas penduradas em dois cabos de aço principais
+function buildBridge(x, z, span = 18) {
+  const S = newStruct('bridge', 'Ponte Suspensa', PH.bridgeNeed, x, z);
+  const x0 = x - span / 2, x1 = x + span / 2;
+  const deckY = Math.max(H(x0, z), H(x1, z), H(x, z)) + 5.5;
+  for (const px of [x0 - 0.8, x1 + 0.8]) { const g = H(px, z) - 1; for (const dz of [-1.6, 1.6]) blk(px, g, z + dz, 1.0, deckY + 3 - g, 1.0); blk(px, deckY - 0.6, z, 1.0, 0.6, 3.2); }
+  const n = Math.round(span / 1.5);
+  for (let k = 0; k < n; k++) { const px = x0 + (k + 0.5) * span / n; piece(S, px, deckY - 0.1, z, span / n - 0.08, 0.2, 2.8, WOOD_MATS[k % 3]); }
+  S.cables = [];
+  for (const dz of [-1.55, 1.55]) {
+    const pts = []; for (let k = 0; k <= 8; k++) { const u = k / 8, px = lerp(x0 - 0.8, x1 + 0.8, u); pts.push(new V3(px, deckY + 3 - 2.6 * Math.sin(Math.PI * u), z + dz)); }
+    const C = addCable('Cabo da Ponte Suspensa', pts, () => collapse(S, C.mid, _dv.set(0, -1, 0), 0, true));
+    S.cables.push(C);
+    // tirantes verticais (visuais) do cabo ao tabuleiro
+    const hang = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 4), C.mesh.material, n); hang.castShadow = true;
+    for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, top = deckY + 3 - 2.6 * Math.sin(Math.PI * u), L = top - deckY; hang.setMatrixAt(k, _gm9.compose(_dv.set(lerp(x0, x1, u), deckY + L / 2, z + dz), _gq9.identity(), _ds.set(1, L, 1))); }
+    scene.add(hang); C.hang = hang;
+  }
+  S.deckY = deckY; return S;
+}
+// Lustre de ferro pendurado num arco de pedra (o cabo pode ser cortado)
+function buildLuster(x, z, ground) {
+  const g = ground ?? H(x, z), top = g + 7.2, ly = g + 4.6;
+  blk(x, g - 1, z - 3.6, 1, top - g + 1, 1); blk(x, g - 1, z + 3.6, 1, top - g + 1, 1); blk(x, top, z, 1.2, 0.9, 8.2);
+  const grp = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.09, 8, 24), IRON_MAT); ring.rotation.x = Math.PI / 2; grp.add(ring);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.6, 8), IRON_MAT); hub.position.y = 0.15; grp.add(hub);
+  for (let k = 0; k < 6; k++) {
+    const a = k / 6 * Math.PI * 2, c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 6), new THREE.MeshStandardMaterial({ color: 0xe9dfc8, roughness: 0.8 }));
+    c.position.set(Math.cos(a) * 0.85, 0.2, Math.sin(a) * 0.85); grp.add(c);
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), FLAME_MAT); f.position.set(Math.cos(a) * 0.85, 0.4, Math.sin(a) * 0.85); f.scale.y = 1.8; grp.add(f);
+  }
+  grp.traverse((o) => { o.castShadow = true; }); grp.position.set(x, ly, z); scene.add(grp);
+  const half = new V3(0.95, 0.4, 0.95), box = addStatic(x, ly, z, 1.9, 0.8, 1.9, null, { invisible: true });
+  const anchorMetal = { name: 'Lustre de Ferro', mass: Infinity, body: null, box, long: false, mesh: ring, mat: IRON_MAT, aim: new V3(), dist: 0, kind: 'Pendurado' };
+  metals.push(anchorMetal);
+  const L = { x, z, ly, grp, box, half, anchorMetal, body: null, light: new THREE.PointLight(0xffb060, 30, 14, 1.8) };
+  L.light.position.set(x, ly + 0.6, z); scene.add(L.light);
+  L.cable = addCable('Cabo do Lustre', [new V3(x, top - 0.45, z), new V3(x, (top + ly) / 2, z), new V3(x, ly + 0.45, z)], () => dropLuster(L));
+  DESTR.lusters.push(L); return L;
+}
+function dropLuster(L) {
+  L.box.center.y -= 1000; dropMetal(L.anchorMetal);
+  const b = addBody({ shape: 'box', pos: new V3(L.x, L.ly, L.z), half: L.half.clone(), mass: PH.lusterMass, mu: 0.5, rest: 0.1, mesh: L.grp });
+  b.metal = true; b.vel.set(0, -1, 0); L.body = b; b.luster = L;
+  metals.push({ name: 'Lustre de Ferro (caindo)', mass: PH.lusterMass, body: b, mesh: L.grp.children[0], mat: IRON_MAT, aim: new V3(), dist: 0, kind: 'Móvel' });
+  toast('O cabo partiu: o lustre de ferro despenca!');
+}
+// Fragmenta uma peça estática em corpos dinâmicos independentes
+function fragmentize(s, S, at, dir, speed) {
+  if (s.center.y < -500) return;
+  const c = s.center.clone(), h = s.half, m = s.mesh ? s.mesh.material : WOOD_MATS[0];
+  s.center.y -= 1000; if (s.mesh) s.mesh.visible = false;
+  let nx = 1, ny = 1, nz = 1;
+  if (S.kind === 'stone') { nx = nz = 2; ny = h.y > 0.7 ? 2 : 1; }
+  else if (S.kind === 'wood') { const L = Math.max(h.x, h.y, h.z); const k = clamp(Math.round(L / 0.9), 1, 3); if (L === h.x) nx = k; else if (L === h.y) ny = k; else nz = k; }
+  const fx = h.x / nx, fy = h.y / ny, fz = h.z / nz;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+    const p = new V3(c.x - h.x + fx * (2 * i + 1), c.y - h.y + fy * (2 * j + 1), c.z - h.z + fz * (2 * k + 1));
+    const half = new V3(fx * 0.96, fy * 0.96, fz * 0.96), vol = 8 * half.x * half.y * half.z;
+    const mesh = new THREE.Mesh(UNIT_BOX, m); mesh.scale.set(half.x * 2, half.y * 2, half.z * 2); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+    const b = addBody({ shape: 'box', pos: p, half, mass: clamp(vol * S.density, 6, 900), mu: 0.7, rest: 0.08, drag: 0.05, mesh });
+    const d = at ? Math.max(0.5, p.distanceTo(at)) : 3, fall = clamp(1.6 / d, 0.15, 1);
+    b.vel.copy(dir).multiplyScalar(speed * fall).add(_dv.set((Math.random() - 0.5) * 3, Math.random() * 2.5 * fall, (Math.random() - 0.5) * 3));
+    const sp = b.vel.length(); if (sp > PH.fragMaxSpeed) b.vel.multiplyScalar(PH.fragMaxSpeed / sp);
+    b.spin = new V3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+    b.frag = { t: 0, life: PH.fragLife + Math.random() * 3, src: S };
+    DESTR.frags.push(b);
+  }
+  while (DESTR.frags.length > PH.maxFrags) removeFrag(DESTR.frags[0]);
+}
+function detachBody(b) {
+  for (const a of arms) if (a.body === b) { armWorldPoint(a, a.point); a.kind = null; a.body = null; if (a.state === 'hold') a.state = 'retract'; a.held = false; }
+  for (const t of tents) if (t.body === b) { t.body = null; t.retract = true; }
+}
+function removeFrag(b) {
+  const i = DESTR.frags.indexOf(b); if (i >= 0) DESTR.frags.splice(i, 1);
+  const k = bodies.indexOf(b); if (k >= 0) bodies.splice(k, 1);
+  if (b.mesh) scene.remove(b.mesh); detachBody(b);
+}
+// Quebra (ou desaba) uma estrutura inteira; pilares só quebram do ponto do impacto para cima
+function collapse(S, at, dir, p, quiet) {
+  if (S.broken) return; S.broken = true; PHYS9.broken++;
+  const massTot = S.pieces.reduce((m, s) => m + 8 * s.half.x * s.half.y * s.half.z * S.density, 0);
+  const speed = clamp(p / Math.max(massTot, 1) * 6, 1.5, 14);
+  for (const s of S.pieces) {
+    if (S.kind === 'stone' && at && s.center.y + s.half.y < at.y - 0.4) continue; // a base fica
+    fragmentize(s, S, at, dir, speed);
+  }
+  if (S.cables) for (const C of S.cables) snapCable(C, true);
+  const c = at || S.pos;
+  const n = S.kind === 'stone' ? 60 : 45, col = S.kind === 'stone' ? [0.6, 0.56, 0.5] : [0.5, 0.4, 0.28];
+  for (let k = 0; k < n; k++) ePart(c.x + (Math.random() - 0.5) * 2, c.y + Math.random() * 2, c.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 6 + dir.x * 3, Math.random() * 5, (Math.random() - 0.5) * 6 + dir.z * 3, 0.8 + Math.random() * 1.2, 0.18 + Math.random() * 0.2, col[0], col[1], col[2], 8);
+  if (S.kind === 'stone') { sound.impact(16, 'stone', c, 1500); sound.shatter(c); } else sound.splinter(c, 1);
+  addTrauma(clamp(0.6 - c.distanceTo(player.body.pos) / 40, 0.1, 0.6));
+  if (!quiet) toast(`${S.name} desabou! (${Math.round(p)} kg·m/s)`);
+  else toast(`${S.name} despencou!`);
+}
+function snapCable(C, silent) {
+  if (C.snapped) return; C.snapped = true; PHYS9.snapped++;
+  C.box.center.y -= 1000; C.mesh.visible = false; if (C.hang) C.hang.visible = false; dropMetal(C.metal);
+  sound.snap(C.mid);
+  for (let k = 0; k < 24; k++) ePart(C.mid.x, C.mid.y, C.mid.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0.4 + Math.random() * 0.4, 0.09, 1.6, 1.3, 0.8, 12);
+  if (!silent) { critical(C.mid, PH.critE, null); C.onSnap && C.onSnap(); }
+}
+function cableHit(C, amount, how) {
+  if (C.snapped) return;
+  C.strain += amount;
+  if (C.strain >= 1) { toast(`Golpe concentrado (${how}): o cabo de aço partiu!`); snapCable(C); }
+  else if (simTime - C.msgT > 3) { C.msgT = simTime; toast(`O cabo range (${Math.round(C.strain * 100)}%) · mantenha um golpe concentrado`); }
+}
+// Impactos contra peças estáticas (chamado por onImpact)
+function staticImpact(A, B, speed, n) {
+  const p = A.mass * speed;
+  if (B.cable && !A.isPlayer && p > PH.cableHitP) { cableHit(B.cable, 1, 'metal arremessado'); return; }
+  const S = B.destr;
+  if (A.isPlayer) {
+    // esmagar o chão como Territa (massa ×3) quebra tudo num raio proporcional ao momento
+    if (n.y < -0.55 && STATE.mistType === 'territa' && player.massMode === 'heavy' && p > PH.poundP) groundPound(A.pos, p);
+    else if (S && !S.broken && p > S.need * 3) { collapse(S, A.pos, _dv.copy(A.vel).normalize(), p); critical(A.pos, 0.5 * A.mass * speed * speed, 'Investida'); }
+    return;
+  }
+  if (!S || S.broken) return;
+  const need = A.frag ? S.need * 1.5 : S.need;
+  if (p >= need) {
+    collapse(S, A.pos, _dv.copy(A.vel).normalize(), p);
+    critical(A.pos, 0.5 * A.mass * speed * speed, 'Estrutura destruída');
+  } else if (p > need * 0.4) sound.creak(A.pos, p / need);
+}
+function groundPound(at, p) {
+  const R = clamp(3 + p / 1500, 3, 8);
+  let any = false;
+  for (const S of DESTR.structs) {
+    if (S.broken) continue;
+    for (const s of S.pieces) {
+      if (s.center.y < -500) continue;
+      closestOnBox(at, s.center, s.half, _dv);
+      if (_dv.distanceTo(at) < R) { collapse(S, at, _ds.subVectors(s.center, at).setY(0.6).normalize(), p); any = true; break; }
+    }
+  }
+  for (const L of DESTR.lusters) if (!L.cable.snapped && Math.hypot(L.x - at.x, L.z - at.z) < R && at.y > L.ly - 1) { snapCable(L.cable); any = true; }
+  for (let k = 0; k < 40; k++) { const a = Math.random() * 6.28; ePart(at.x + Math.cos(a) * 0.6, at.y - 0.3, at.z + Math.sin(a) * 0.6, Math.cos(a) * (4 + Math.random() * 5), 1 + Math.random() * 2, Math.sin(a) * (4 + Math.random() * 5), 0.7, 0.25, 0.45, 0.36, 0.26, 6); }
+  sound.impact(18, 'stone', at, 1200);
+  critical(at, p * 8, any ? 'Esmagamento de Territa' : null);
+}
+
+// ---------- 2. Chicote: transferência de momento angular ----------
+function whipRelease(a) {
+  const b = a.body, pb = player.body;
+  if (!b || b.static || b.ghost) return;
+  const r = _w1.subVectors(b.pos, pb.pos), r2 = Math.max(r.lengthSq(), 0.25);
+  const vrel = _w2.subVectors(b.vel, pb.vel);
+  const omega = _w3.crossVectors(r, vrel).multiplyScalar(1 / r2);          // ω = r × v / |r|²
+  const vt = _w4.crossVectors(omega, r);                                    // velocidade tangencial
+  const vr = _w5.copy(r).multiplyScalar(vrel.dot(r) / r2);                  // componente radial
+  const tip = vt.length();
+  // a cadeia do braço funciona como um chicote: a onda de tensão acelera a ponta
+  const k = 1 + PH.whipGain * clamp((tip - 6) / 14, 0, 1);
+  const vNew = _w6.copy(pb.vel).add(vr.multiplyScalar(Math.max(0, Math.sign(vrel.dot(r))))).addScaledVector(vt, k);
+  const sp = vNew.length(); if (sp > CFG.maxSpeed) vNew.multiplyScalar(CFG.maxSpeed / sp);
+  // conservação do momento: o impulso extra dado ao objeto volta para o jogador
+  const J = _w2.subVectors(vNew, b.vel).multiplyScalar(b.mass);
+  b.vel.copy(vNew);
+  const dvP = J.length() / pb.mass; pb.vel.addScaledVector(J, -1 / pb.mass * Math.min(1, 8 / Math.max(dvP, 1e-3)));
+  // o objeto sai girando: L = Iω (visual, AABB não gira)
+  b.spin = (b.spin || new V3()).copy(omega).multiplyScalar(1 + (k - 1) * 2);
+  const ws = b.spin.length(); if (ws > PH.maxSpin) b.spin.multiplyScalar(PH.maxSpin / ws);
+  if (tip * k > 9) {
+    PHYS9.whips++; PHYS9.maxWhip = Math.max(PHYS9.maxWhip, tip * k);
+    sound.whip(b.pos); toast(`Chicote! ${(tip * k).toFixed(1)} m/s · ω ${omega.length().toFixed(1)} rad/s`);
+  }
+}
+const _w1 = new V3(), _w2 = new V3(), _w3 = new V3(), _w4 = new V3(), _w5 = new V3(), _w6 = new V3();
+
+// ---------- 3. Ragdoll dos inimigos (Verlet, 5 pontos: quadril, pescoço, cabeça, pés) ----------
+const RAG_R = [0.26, 0.24, 0.22, 0.16, 0.16];
+function startRagdoll(e, src) {
+  const b = e.body, H = e.T.half, s = Math.sin(e.yaw), c = Math.cos(e.yaw);
+  const loc = [[0, -0.1 * H.y, 0], [0, 0.82 * H.y, 0], [0, 0.95 * H.y + H.x * 0.4, 0], [-0.45 * H.x, -H.y, 0], [0.45 * H.x, -H.y, 0]];
+  const J = e.lastHit && simTime - e.lastHitT < 0.4 ? e.lastHit : _r1.subVectors(b.pos, player.body.pos).setY(0.5).normalize().multiplyScalar(e.T.mass * 3);
+  const launch = _r2.copy(J).multiplyScalar(1 / e.T.mass); const L = launch.length(); if (L > PH.ragMaxLaunch) launch.multiplyScalar(PH.ragMaxLaunch / L);
+  const h0 = 1 / 90, P = [], Q = [];
+  loc.forEach(([x, y, z], i) => {
+    const p = new V3(b.pos.x + x * c + z * s, b.pos.y + y, b.pos.z - x * s + z * c);
+    const top = i === 1 || i === 2 ? 1.35 : i === 0 ? 1 : 0.55; // topo pesado: o corpo gira com o golpe
+    const v = _r3.copy(b.vel).addScaledVector(launch, top);
+    P.push(p); Q.push(p.clone().addScaledVector(v, -h0));
+  });
+  const d = (i, j) => P[i].distanceTo(P[j]);
+  e.rag = { P, Q, h0, acc: 0, J: new V3(), x: new V3(c, 0, -s),
+    eq: [[0, 1, d(0, 1)], [1, 2, d(1, 2)], [0, 3, d(0, 3)], [0, 4, d(0, 4)]],
+    min: [[3, 4, d(3, 4) * 0.7], [1, 3, d(1, 3) * 0.75], [1, 4, d(1, 4) * 0.75], [2, 0, d(2, 0) * 0.8]] };
+  b.ghost = true; b.rag = e.rag; b.vel.set(0, 0, 0);
+  detachBody(b);
+  e.eye.visible = false;
+}
+const _r1 = new V3(), _r2 = new V3(), _r3 = new V3(), _rc = { n: new V3(), depth: 0 };
+function ragStep(e, dt) {
+  const r = e.rag, P = r.P, Q = r.Q, b = e.body;
+  r.acc += Math.min(dt, 0.05);
+  // força alomântica no cadáver (empurrar/puxar a armadura) → impulso no quadril e no pescoço
+  if (r.J.lengthSq() > 0) { const dv = r.J.multiplyScalar(1 / e.T.mass); for (const i of [0, 1]) Q[i].addScaledVector(dv, -r.h0 * 0.5 * 2); r.J.set(0, 0, 0); }
+  const h = r.h0, g = CFG.gravity * h * h, maxD = PH.ragMaxSpeed * h;
+  while (r.acc >= h) {
+    r.acc -= h;
+    for (let i = 0; i < 5; i++) {
+      const p = P[i], q = Q[i];
+      let vx = (p.x - q.x) * 0.998, vy = (p.y - q.y) * 0.998, vz = (p.z - q.z) * 0.998;
+      const v = Math.hypot(vx, vy, vz); if (v > maxD) { vx *= maxD / v; vy *= maxD / v; vz *= maxD / v; }
+      q.copy(p); p.x += vx; p.y += vy - g; p.z += vz;
+    }
+    for (let it = 0; it < 4; it++) {
+      for (const [i, j, L] of r.eq) stick(P[i], P[j], L, false);
+      for (const [i, j, L] of r.min) stick(P[i], P[j], L, true);
+      for (let i = 0; i < 5; i++) ragCollide(P[i], Q[i], RAG_R[i]);
+    }
+  }
+  b.pos.copy(P[0]); b.prev.copy(P[0]); // as linhas de aço continuam presas à armadura
+}
+function stick(a, c, L, minOnly) {
+  _r1.subVectors(c, a); const d = _r1.length(); if (d < 1e-6) return;
+  if (minOnly && d >= L) return;
+  const k = (d - L) / d * 0.5; a.addScaledVector(_r1, k); c.addScaledVector(_r1, -k);
+}
+function ragCollide(p, q, rad) {
+  let hit = false;
+  if (!inHole(p.x, p.z)) { const g = H(p.x, p.z) + rad; if (p.y < g) { p.y = g; hit = true; } }
+  const near = staticsNear(p.x - rad, p.z - rad, p.x + rad, p.z + rad);
+  for (let k = 0; k < near.length; k++) {
+    const S = near[k]; if (S.nocol || S.grate) continue;
+    if (sphereBox(p, rad, S.center, S.half, _rc)) { p.addScaledVector(_rc.n, -_rc.depth); hit = true; }
+  }
+  if (hit) { q.x += (p.x - q.x) * 0.35; q.z += (p.z - q.z) * 0.35; } // atrito no contato
+  if (Math.abs(p.x) > PH.bound) p.x = Math.sign(p.x) * PH.bound;
+  if (Math.abs(p.z) > PH.bound) p.z = Math.sign(p.z) * PH.bound;
+}
+const _rX = new V3(), _rY = new V3(), _rZ = new V3(), _rM = new THREE.Matrix4(), _rQ = new THREE.Quaternion(), _rL = new V3();
+function renderRag(e) {
+  const r = e.rag, P = r.P, H = e.T.half, g = e.group;
+  _rY.subVectors(P[1], P[0]).normalize();
+  _rX.subVectors(P[4], P[3]); _rX.addScaledVector(_rY, -_rX.dot(_rY));
+  if (_rX.lengthSq() < 1e-4) _rX.copy(r.x); _rX.normalize(); r.x.copy(_rX);
+  _rZ.crossVectors(_rX, _rY);
+  _rM.makeBasis(_rX, _rY, _rZ); g.quaternion.setFromRotationMatrix(_rM);
+  g.position.copy(P[0]).addScaledVector(_rY, 0.1 * H.y);
+  const k = e.deadT > 5.5 ? Math.max(0.01, 1 - (e.deadT - 5.5) / 1.5) : 1; g.scale.setScalar(k);
+  _rQ.copy(g.quaternion).invert();
+  e.head.position.copy(P[2]).sub(g.position).applyQuaternion(_rQ).multiplyScalar(1 / k);
+  e.legs.forEach((leg, i) => {
+    _rL.copy(P[3 + i]).sub(g.position).applyQuaternion(_rQ).multiplyScalar(1 / k).sub(leg.position).normalize();
+    leg.quaternion.setFromUnitVectors(DOWN, _rL);
+  });
+}
+
+// ---------- 4. Estabilidade numérica ----------
+function stabilize(b) {
+  const p = b.pos, v = b.vel;
+  if (!Number.isFinite(p.x + p.y + p.z) || !Number.isFinite(v.x + v.y + v.z)) { p.copy(b.home); b.prev.copy(p); v.set(0, 0, 0); return; }
+  const B = PH.bound;
+  if (p.x > B || p.x < -B) { p.x = clamp(p.x, -B, B); v.x = 0; }
+  if (p.z > B || p.z < -B) { p.z = clamp(p.z, -B, B); v.z = 0; }
+  if (p.y > PH.ceiling) { p.y = PH.ceiling; v.y = Math.min(v.y, 0); }
+}
+
+// ---------- atualização (a cada quadro de simulação) ----------
+function updatePhys9(dt) {
+  // fragmentos: vida útil, giro visual e remoção
+  for (let i = DESTR.frags.length - 1; i >= 0; i--) {
+    const b = DESTR.frags[i]; b.frag.t += dt;
+    const left = b.frag.life - b.frag.t;
+    if (left < 1.5 && b.mesh) { const s = Math.max(0.02, left / 1.5); b.mesh.scale.set(b.half.x * 2 * s, b.half.y * 2 * s, b.half.z * 2 * s); }
+    if (left <= 0 || b.pos.y < -60) removeFrag(b);
+  }
+  // cabos: força alomântica concentrada acumula tensão
+  const st = player.steel;
+  for (const C of DESTR.cables) {
+    if (C.snapped) continue;
+    if (st.target === C.metal && st.power > 0.3 && st.F > PH.cableForce) {
+      cableHit(C, (st.F / 1800) * dt * PH.cableRate, 'força alomântica');
+      if (!C.snapped && (C.creakT -= dt) <= 0) { C.creakT = 0.25; sound.creak(C.mid, C.strain); ePart(C.mid.x, C.mid.y, C.mid.z, (Math.random() - 0.5) * 3, Math.random() * 3, (Math.random() - 0.5) * 3, 0.4, 0.07, 1.8, 1.4, 0.9, 9); }
+    } else C.strain = Math.max(0, C.strain - dt * 0.12); // o aço "descansa"
+  }
+  // lustres: luz acompanha; ao parar, apaga
+  for (const L of DESTR.lusters) {
+    if (L.body) { L.light.position.copy(L.body.pos); if (L.body.grounded && !L.landed) { L.landed = true; L.light.intensity = 6; } }
+  }
+  // ragdolls
+  for (const e of enemies) if (e.rag && !e.removed) ragStep(e, dt);
+}
+function buildStructures() {
+  const W = (hx, hz, biome, rad, w = 7) => siteNear(hx, hz, biome, rad, w, (x, z) => freeSpot(x, z, w / 2 + 3, H(x, z)) && freeSpot(x + 8, z, 3, H(x + 8, z))); // longe de santuários, obeliscos e ruínas
+  for (const [hx, hz, bi] of [[-70, 60, 'plains'], [150, 130, 'coast'], [-40, -150, 'canyon']]) {
+    const s = W(hx, hz, bi, 40); const T = buildWoodTower(s.x, s.z);
+    addMetalBox('Viga de Aço Solta', s.x + 9, H(s.x + 9, s.z + 3) + 0.4, s.z + 3, 4.2, 0.3, 0.3, 90, 0.5);
+    T.beam = true;
+  }
+  for (const [hx, hz, bi, n] of [[70, -190, 'canyon', 4], [-120, -95, 'canyon', 5], [-215, -115, 'volcano', 4]]) {
+    const s = W(hx, hz, bi, 40); buildPillar(s.x, s.z, n);
+    addMetalBox('Viga de Aço Solta', s.x + 8, H(s.x + 8, s.z) + 0.4, s.z, 4.2, 0.3, 0.3, 90, 0.5);
+  }
+  { const s = W(25, -225, 'canyon', 60, 20); buildBridge(s.x, s.z, 18); }
+  { const g = groundAt(0, -5); if (freeSpot(0, -1.4, 1, g) && freeSpot(0, -8.6, 1, g) && freeSpot(0, -5, 1.2, g)) buildLuster(0, -5, g); else console.warn('lustre do pátio: sem espaço'); } // sobre a patrulha do pátio
+  const camp = FEAT.camps.find((c) => c.biome === 'plains' || c.biome === 'coast');
+  if (camp) { const g = groundAt(camp.x, camp.z); if (freeSpot(camp.x, camp.z, 4, g)) buildLuster(camp.x, camp.z, g); }
+  buildStaticGrid();
+}
+buildStructures();
+
+// ---------- sons ----------
+SoundEngine.prototype.splinter = function (pos, I = 1) {
+  if (!this.ready) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.burst(out, t, 0.4, 0.5 * I, 'bandpass', 520, 1.2, this.brown);
+  this.tone(out, t, 'sine', 150, 55, 0.4 * I, 0.003, 0.25);
+  for (let k = 0; k < 12; k++) this.burst(out, t + Math.random() * 0.45, 0.025 + Math.random() * 0.03, 0.18, 'bandpass', 900 + Math.random() * 2200, 5);
+};
+SoundEngine.prototype.snap = function (pos) {
+  if (!this.ready) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.burst(out, t, 0.08, 0.6, 'highpass', 2500);
+  this.tone(out, t, 'sawtooth', 1500, 160, 0.22, 0.002, 0.7);
+  this.tone(out, t, 'sine', 2300, 280, 0.18, 0.001, 0.5);
+  this.tone(out, t + 0.01, 'sine', 70, 40, 0.3, 0.004, 0.35);
+};
+SoundEngine.prototype.creak = function (pos, s = 0.5) {
+  if (!this.ready || !this.canPlay('creak', 0.2)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.tone(out, t, 'sawtooth', 80 + 90 * s, 60 + 70 * s, 0.06 + 0.1 * clamp(s, 0, 1), 0.06, 0.2);
+};
+
+/* =====================================================================
    11c. ETAPA 8 — GFX: pós-processamento, ciclo dia/noite e qualidade adaptativa
    - EffectComposer: RenderPass (MSAA 4×, HDR half-float) → UnrealBloomPass sutil
      (limiar alto: só emissivos HDR brilham — linhas de aço, núcleos, magma,
@@ -5341,6 +5856,7 @@ SoundEngine.prototype.waveRoar = function (pos) {
    - Qualidade adaptativa: se a média cair abaixo de ~42 FPS, reduz a resolução
      interna e depois desliga o bloom (B alterna manualmente; ?gfx=alta|leve).
    ===================================================================== */
+const _shv = new THREE.Vector3();
 const GFX = (() => {
   const S = GAME_CONFIG.sky, Q = new URLSearchParams(location.search);
   const gl2 = renderer.capabilities.isWebGL2;
@@ -5350,13 +5866,22 @@ const GFX = (() => {
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), S.bloom.strength, S.bloom.radius, S.bloom.threshold);
   composer.addPass(bloom);
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uUnder: { value: 0 }, uDive: { value: 0 }, uNight: MIST_U.uNight, uTime: MIST_U.uTime },
+    uniforms: { tDiffuse: { value: null }, uUnder: { value: 0 }, uDive: { value: 0 }, uNight: MIST_U.uNight, uTime: MIST_U.uTime, uShockC: { value: new THREE.Vector2(0.5, 0.5) }, uShockT: { value: 1 }, uShockA: { value: 0 }, uAspect: { value: 1.78 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uUnder, uDive, uNight, uTime; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uUnder, uDive, uNight, uTime, uShockT, uShockA, uAspect; uniform vec2 uShockC; varying vec2 vUv;
       void main(){
         vec2 uv = vUv;
         if (uUnder > 0.0) uv += uUnder * 0.0035 * vec2(sin(uv.y * 40.0 + uTime * 2.0), cos(uv.x * 35.0 + uTime * 1.7));
+        // Etapa 9: pulso de onda de choque (anel que se expande + aberração cromática)
+        float ring = 0.0; vec2 sd = vec2(0.0);
+        if (uShockA > 0.0 && uShockT < 1.0) {
+          vec2 dv = vUv - uShockC; dv.x *= uAspect; float d = length(dv);
+          ring = smoothstep(0.07, 0.0, abs(d - uShockT * 0.75)) * (1.0 - uShockT) * uShockA;
+          sd = (vUv - uShockC) / max(d, 1e-4);
+          uv -= sd * ring * 0.045;
+        }
         vec4 c = texture2D(tDiffuse, uv);
+        if (ring > 0.01) { c.r = texture2D(tDiffuse, uv + sd * ring * 0.008).r; c.b = texture2D(tDiffuse, uv - sd * ring * 0.008).b; c.rgb += ring * 0.08; }
         vec3 tint = mix(vec3(0.22, 0.7, 0.82), vec3(0.5, 1.0, 0.95), uDive);
         c.rgb = mix(c.rgb, c.rgb * tint + tint * 0.02, uUnder * 0.8);
         float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -5411,6 +5936,7 @@ const GFX = (() => {
 
   function update(dt, now) {
     const t = now / 1000;
+    { const U = grade.uniforms; if (U.uShockT.value < 1) U.uShockT.value = Math.min(1, U.uShockT.value + dt / 0.45); U.uAspect.value = innerWidth / innerHeight; }
     MIST_U.uTime.value = t;
     // ---- relógio ----
     if (st.mode === 'cycle') st.tod = (st.tod + dt / S.dayLength) % 1;
@@ -5495,6 +6021,11 @@ const GFX = (() => {
     update, resize, cycleMode, setQuality, composer, bloom, grade, st,
     render(dt) { composer.render(dt); },
     get night() { return st.night; }, get lineGlow() { return st.lineGlow; },
+    shock(at, s) { // Etapa 9: projeta o ponto do impacto na tela e dispara o anel
+      _shv.copy(at).project(camera); const U = grade.uniforms;
+      U.uShockC.value.set(_shv.z < 1 ? _shv.x * 0.5 + 0.5 : 0.5, _shv.z < 1 ? _shv.y * 0.5 + 0.5 : 0.5);
+      U.uShockT.value = 0; U.uShockA.value = s;
+    },
     toggleQuality() { setQuality(st.quality === 'alta' ? 'leve' : 'alta', true); },
     setHour(h) { st.mode = 'fixo'; st.target = st.tod = ((h / 24) % 1 + 1) % 1; },
   };
@@ -5517,6 +6048,10 @@ function syncMeshes(alpha, dt) {
     if (b.shape === 'sphere') { // rolagem visual
       _tmp.set(b.vel.z, 0, -b.vel.x); const sp = _tmp.length();
       if (sp > 1e-3) { _q.setFromAxisAngle(_tmp.multiplyScalar(1 / sp), sp * dt / b.r); b.mesh.quaternion.premultiply(_q); }
+    } else if (b.spin) { // Etapa 9: giro herdado do chicote / da explosão (visual)
+      const w = b.spin.length();
+      if (w > 0.05) { _q.setFromAxisAngle(_tmp.copy(b.spin).multiplyScalar(1 / w), w * dt); b.mesh.quaternion.premultiply(_q); }
+      b.spin.multiplyScalar(Math.exp(-(b.grounded ? 3 : 0.25) * dt));
     }
   }
 }
@@ -5524,7 +6059,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; // o 1º timestamp do rAF pode ser anterior a "last"
   const attract = !started; // tela inicial: o mundo segue vivo (patrulhas) atrás do menu
-  if ((playing && !guideOpen) || attract) { // o guia (Tab) pausa a simulação
+  const stopped = PHYS9.hitstop > 0; if (stopped) PHYS9.hitstop -= dt; // Etapa 9: hitstop (micro-pausa)
+  if (((playing && !guideOpen) || attract) && !stopped) { // o guia (Tab) pausa a simulação
     updateSleep(); updateGeysers(dt);
     if (playing) { updateModeAndMass(dt); updateAltitude(); updateTargeting(); }
     acc += dt;
@@ -5532,6 +6068,7 @@ function frame(now) {
     while (acc >= CFG.dt && n < CFG.maxSubsteps) { physicsStep(CFG.dt); simTime += CFG.dt; acc -= CFG.dt; n++; }
     if (n === CFG.maxSubsteps) acc = 0;
     updateEnemies(dt);
+    updatePhys9(dt); // Etapa 9: fragmentos, cabos, ragdolls
   }
   if (playing && !guideOpen) {
     updateArms(dt);
@@ -5577,7 +6114,7 @@ function frame(now) {
   applyShake(dt, now / 1000);
   lines.visible = started;
   if (started) updateLines(dt, renderCore);
-  renderArms(renderCore);
+  renderArms(renderCore, dt);
   updateTrail(dt, renderCore, b.vel);
   updateCourseVisuals(dt);
   renderEnemies(alpha, playing ? dt : 0); renderFoes();
@@ -5622,7 +6159,7 @@ addEventListener('resize', onResize); onResize();
 window.BRUMA = { STATE, GAME_CONFIG, WORLD, FIELD, FEAT, H, geysers, equipMist, get parts() { return PARTS.count; }, player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
   enemies, evo, essences, sound, stats, showSummary, get trauma() { return trauma; }, get fallen() { return fallen; }, startPlay, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
-  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; }, GFX, MIST_U, hemi, sun, scene, renderer };
+  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; }, get simTime() { return simTime; }, PHYS9, DESTR, critical, whipRelease, groundPound, GFX, MIST_U, hemi, sun, scene, renderer };
 applyLevel(1, false);
 $('goBtn').addEventListener('click', startPlay);
 document.getElementById('goBtn').textContent = 'JOGAR';

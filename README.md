@@ -178,4 +178,30 @@ Outros parâmetros de URL:
     - os uniforms são compartilhados entre os materiais de bruma;
     - **qualidade adaptativa:** abaixo de ~42 FPS por 5 s, o jogo reduz a resolução interna e depois desliga o bloom. B alterna manualmente.
 
+- **Etapa 9 — Física avançada (cinemática inversa, destruição e ragdoll):**
+  - **Tentáculos com IK:** cada tentáculo é uma cadeia de 12 nós (os braços, de 10).
+    - Os nós internos têm inércia e gravidade (Verlet), então balançam e fazem barriga quando frouxos.
+    - O FABRIK prende a raiz no corpo e a ponta no apoio; uma suavização limita a curvatura, e os nós não atravessam o terreno.
+    - **Posicionamento procedural:** um leque de raios à frente do movimento procura chão, parede e laterais. Os apoios que ficam para trás se soltam, como os passos de uma criatura.
+    - **Força real:** os tentáculos presos puxam o corpo para o apoio na direção do movimento e o pressionam contra a parede ao escalar. O objeto agarrado sofre a reação.
+  - **Chicote com momento angular:** ao soltar um objeto preso por um braço, ω = r × v / |r|². A ponta transfere a velocidade tangencial ω × r ao objeto, que sai girando, e o corpo sente o coice.
+  - **Estruturas destrutíveis** espalhadas pelo mundo:
+    - torres de madeira podre (Planície, Costa e Desfiladeiros);
+    - pilares de rocha fraturada (Desfiladeiros e Caldeira);
+    - uma ponte suspensa por cabos de aço sobre um desfiladeiro;
+    - lustres de ferro pendurados em arcos de pedra (arena e acampamento).
+    - Cada estrutura tem uma "Viga de Aço Solta" de 90 kg por perto.
+  - **Como quebrar:**
+    - Arremessar metal rápido (p = m·v acima do limiar da madeira, da pedra ou da ponte) ou cair sobre a estrutura como Territa pesada (onda de choque proporcional ao impulso).
+    - A estrutura se parte em fragmentos físicos com colisão e som de estilhaço. A pedra só quebra do ponto de impacto para cima. Os fragmentos somem depois de 12 s (máximo de 90).
+  - **Cabos de aço:** um golpe concentrado parte o cabo; também partem uma viga arremessada contra ele, o chicote ou puxar o cabo com força por alguns segundos (ele range e solta faíscas antes de romper). Sem os cabos, a ponte desaba e o lustre cai como corpo metálico de 380 kg.
+  - **Ragdoll:** inimigos derrotados viram um esqueleto Verlet de 5 pontos (quadril, pescoço, cabeça e pés), lançado na proporção do último impulso recebido. Ele colide com o terreno e as caixas, com atrito, e se dissolve depois. A armadura continua sendo alvo de aço.
+  - **Golpes críticos:** golpes de alta energia cinética causam hitstop de 40 ms e uma onda de choque na tela, com aberração cromática, no passe de grade.
+  - **Estabilidade numérica** (`GAME_CONFIG.phys`):
+    - força máxima por corpo de `massa × 900 m/s²` e correção posicional de no máximo 0,6 m por contato;
+    - os tentáculos puxam no máximo 6× o peso;
+    - lançamento do ragdoll limitado a 22 m/s, fragmentos a 18 m/s e giro a 25 rad/s;
+    - corpos com NaN voltam à origem, e nada sai dos limites (±330 m) nem passa do teto de 400 m.
+  - **Limitação:** as caixas de colisão continuam alinhadas aos eixos (AABB). O giro de fragmentos e vigas é só visual.
+
 Os parâmetros de "game feel" ficam em `GAME_CONFIG` (física em `CFG`). No console do navegador, `BRUMA.CFG` e `BRUMA.GAME_CONFIG` permitem ajustá-los ao vivo.
