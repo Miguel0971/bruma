@@ -35,6 +35,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ee;font:14px/1.4 
 .alt .bar i{background:linear-gradient(90deg,#5d7fb0,#a9c7ff)}
 .alt .bar.over i{background:linear-gradient(90deg,#b34a4a,var(--warn))}
 #reticle{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;transition:transform .12s}
+#juiceCue{position:absolute;left:50%;top:calc(50% + 54px);transform:translateX(-50%) scale(.92);padding:5px 12px;border-radius:999px;background:rgba(12,18,30,.55);color:#dfeaff;font:600 12.5px/1.2 Inter,system-ui,sans-serif;letter-spacing:.02em;opacity:0;transition:opacity .15s,transform .15s;pointer-events:none;white-space:nowrap}
+#juiceCue.on{opacity:1;transform:translateX(-50%) scale(1)}
+#juiceCue.hot{background:rgba(40,110,255,.75);color:#fff;box-shadow:0 0 18px rgba(80,160,255,.8);animation:cuePulse .22s infinite alternate}
+#juiceCue kbd{font:inherit;padding:0 5px;border:1px solid rgba(255,255,255,.6);border-radius:4px;margin-right:4px}
+@keyframes cuePulse{to{transform:translateX(-50%) scale(1.08)}}
+#reticle.ideal12{animation:idealPulse .16s infinite alternate}
+@keyframes idealPulse{from{transform:scale(1) rotate(0)}to{transform:scale(1.1) rotate(3deg)}}
 #reticle svg{width:100%;height:100%;overflow:visible}
 #reticle .ring{fill:none;stroke:rgba(255,255,255,.85);stroke-width:1.5}
 #reticle .dot{fill:#fff}
@@ -258,9 +265,10 @@ button.zone{font:inherit;border:0;cursor:pointer;padding:12px 18px;border-radius
 <div id="app"></div>
 
 <div id="hud">
-  <div class="brand">BRUMA<small>Etapa 11 · Forma &amp; Luz</small><small id="todV"></small></div>
+  <div class="brand">BRUMA<small>Etapa 12 · Fluidez</small><small id="todV"></small></div>
   <div id="hurt"></div>
   <div id="lvBanner"><b id="lvTitle"></b><span id="lvText"></span></div>
+  <div id="juiceCue"></div>
   <div id="reticle"><svg viewBox="-22 -22 44 44">
     <circle class="ring" r="11"/><circle class="dot" r="1.6"/>
     <line class="tick" x1="0" y1="-20" x2="0" y2="-15"/><line class="tick" x1="0" y1="20" x2="0" y2="15"/>
@@ -1096,6 +1104,7 @@ function physicsStep(dt) {
       }
     }
   }
+  juicePostStep(dt); // Etapa 12: pêndulos, anéis, pouso, mergulho de impacto
 }
 
 // Raycast no mundo (estáticos e, opcionalmente, dinâmicos)
@@ -2592,6 +2601,7 @@ function playerPreStep(dt) {
 
   elementPreStep(b, dt, grounded, wish); // Etapa 6: física exclusiva da bruma equipada
 
+  juicePreStep(b, dt, grounded, cond, wish); // Etapa 12: estilingue, corrida na parede, mergulho, voo guiado
   // Salto / impulso de bruma (com buffer de entrada)
   if (now - player.jumpPressed < 0.12) {
     if (cond) {
@@ -2620,7 +2630,7 @@ function playerPreStep(dt) {
 
   // ---- ALOMANCIA: par ação/reação entre jogador e metal ----
   const want = (mouse.left && mouse.mode[0] === 'steel') ? 1 : (mouse.right && mouse.mode[1] === 'steel') ? -1 : 0;
-  if (want && st.target) { st.power = Math.min(1, st.power + dt / CFG.steelRamp); st.dir = want; }
+  if (want && st.target && !(simTime < J12.muteT)) { st.power = Math.min(1, st.power + dt / CFG.steelRamp); st.dir = want; } // Etapa 12: pausa curta após estilingue/anel
   else st.power = Math.max(0, st.power - dt / 0.08);
   st.F = 0; st.anchored = false;
   if (st.power > 0 && st.target) {
@@ -2718,6 +2728,7 @@ function respawn() {
   sound.respawn();
   toast(`Fase reiniciada: ${useWorldCp && worldCp ? 'santuário' : CHECKPOINTS[cpIndex].name} · Nível ${evo.level} preservado`);
   b.pos.copy(cp); b.prev.copy(cp); b.vel.set(0, 0, 0);
+  { J12.guide.on = false; J12.slam = false; J12.wr.on = false; J12.kick = 0; } // Etapa 12
   player.cohesion = 100; player.steel.locked = false; player.steel.target = null;
   camState.target.copy(cp); camState.vel.set(0, 0, 0);
   releaseAllArms();
@@ -3693,6 +3704,7 @@ function removeEnemy(e) {
   const bi = bodies.indexOf(b); if (bi >= 0) bodies.splice(bi, 1);
   const mi = metals.indexOf(e.metal); if (mi >= 0) metals.splice(mi, 1);
   scene.remove(e.group, e.icon, e.hpBg, e.hpFill);
+  disposeEnemyGpu(e); // Etapa 12: libera geometrias/materiais próprios
   if (e.cableL) e.cableL.visible = false; if (e.steelL) e.steelL.visible = false; if (e.ring) scene.remove(e.ring);
   if (player.steel.target === e.metal) { player.steel.target = null; player.steel.locked = false; }
   for (const a of arms) if (a.body === b) { armWorldPoint(a, a.point); a.kind = null; a.body = null; if (a.state === 'hold') a.state = 'retract'; a.held = false; }
@@ -5128,12 +5140,16 @@ function updateCamera(dt, core) {
   }
   const cp = Math.cos(camState.pitch);
   camFwd.set(-Math.sin(camState.yaw) * cp, Math.sin(camState.pitch), -Math.cos(camState.yaw) * cp);
-  const want = lerp(6.2, 7.6, mistT) + (player.radius - CFG.cond.radius) * 3;
+  const want0 = lerp(6.2, 7.6, mistT) + (player.radius - CFG.cond.radius) * 3;
+  camState.wantS = camState.wantS === undefined ? want0 : camState.wantS + (want0 - camState.wantS) * Math.min(1, 3 * dt); // Etapa 12: troca de bruma sem tranco
+  const want = camState.wantS;
   // colisão da câmera com o cenário
   _d.copy(camFwd).negate();
   const h = raycast(camState.target, _d, want + 0.3, OPT_GRATE);
   const lim = h ? Math.max(0.6, h.t - 0.3) : want;
-  camState.curDist = lim < camState.curDist ? lim : Math.min(lim, camState.curDist + 8 * dt);
+  // Etapa 12: aproxima rápido mas suave (nunca mais de 0,35 m além do obstáculo) e se afasta devagar
+  if (lim < camState.curDist) { camState.curDist = Math.min(camState.curDist, lim + 0.35); camState.curDist += (lim - camState.curDist) * Math.min(1, 22 * dt); }
+  else camState.curDist = Math.min(lim, camState.curDist + (lim - camState.curDist) * Math.min(1, 2.5 * dt) + 1.5 * dt);
   camera.position.copy(camState.target).addScaledVector(camFwd, -camState.curDist);
   const gh = H(camera.position.x, camera.position.z) + 0.35; if (camera.position.y < gh) camera.position.y = gh; // nunca sob o terreno
   camera.quaternion.setFromEuler(_camE.set(camState.pitch, camState.yaw, 0, 'YXZ'));
@@ -5141,7 +5157,7 @@ function updateCamera(dt, core) {
   const sp = b.vel.length(), air = simTime - player.lastGround > 0.15;
   const fov = 72 + (air ? clamp((sp - 9) / 26, 0, 1) * 24 : clamp((sp - 10) / 30, 0, 1) * 8);
   camState.fov += (fov - camState.fov) * Math.min(1, 4 * dt);
-  camera.fov = camState.fov; camera.updateProjectionMatrix();
+  camera.fov = clamp(camState.fov + J12.kick, 50, 110); camera.updateProjectionMatrix(); // Etapa 12: "kick" de FOV (estilingue, anéis, catapulta)
 }
 
 /* =====================================================================
@@ -5408,7 +5424,7 @@ const GUIDE = [
   ['Controles', `<div class="gk">
     <div><kbd>WASD</kbd>mover · <kbd>Espaço</kbd> salto / impulso</div><div><kbd>Mouse</kbd>câmera · <kbd>Esc</kbd> pausa</div>
     <div><kbd>Botão esq.</kbd>empurrar aço · braço esq.</div><div><kbd>Botão dir.</kbd>puxar aço · braço dir.</div>
-    <div><kbd>Shift</kbd>dispersar (10 kg)</div><div><kbd>E</kbd> / <kbd>Q</kbd>compactar / aliviar massa</div>
+    <div><kbd>Shift</kbd>dispersar (10 kg)</div><div><kbd>E</kbd> / <kbd>Q</kbd>compactar / aliviar massa · <kbd>Q</kbd> no ar: Mergulho de Impacto</div><div>Puxando âncora no ar: <kbd>Espaço</kbd> perto dela = Estilingue</div>
     <div><kbd>1–4</kbd> ou <kbd>roda</kbd>trocar bruma</div><div><kbd>C</kbd>modo braços (a roda muda o comprimento)</div>
     <div><kbd>F</kbd>travar alvo metálico</div><div><kbd>G</kbd>chicote de bruma · <kbd>X</kbd> Estilhaço de Aço</div>
     <div><kbd>J</kbd>missões · <kbd>Tab</kbd> este guia</div><div><kbd>R</kbd>reiniciar no ponto de retorno · <kbd>M</kbd> som</div>
@@ -6010,7 +6026,7 @@ const GFX = (() => {
     // ---- água / mergulho ----
     const cp = camera.position, b = player.body;
     const under = cp.y < SEA - 0.05 && waterAt(cp.x, cp.z) ? 1 : 0;
-    st.under += (under - st.under) * Math.min(1, dt * 8);
+    st.under += (under - st.under) * Math.min(1, dt * 5); // Etapa 12: entrada na água sem tranco
     const diving = b.wet > 0.6 && STATE.mistType === 'marinha' ? 1 : 0;
     st.dive += (diving - st.dive) * Math.min(1, dt * 3);
     grade.uniforms.uUnder.value = st.under; grade.uniforms.uDive.value = st.dive;
@@ -7691,6 +7707,696 @@ function updateStage11(dt) {
 }
 
 /* =====================================================================
+   11f. ETAPA 12 — FLUIDEZ EXTREMA ("GAME FEEL") E BRINQUEDOS DO MAPA
+   - Parkour alomântico: Estilingue (puxar âncora + Espaço ao passar perto),
+     corrida na parede orgânica e Mergulho de Impacto (Q no ar).
+   - Brinquedos físicos: rotas de Anéis de Aceleração, pêndulos gigantes,
+     catapultas com contrapeso de aço, ilhas flutuantes e Cristais de
+     Ressonância que tocam acordes e revelam caminhos de luz.
+   - Feedback: setas de energia nas linhas azuis, linhas que vibram no
+     alcance ideal, câmera sem trancos e partículas de pouso/deslize/troca.
+   - Memória: tudo usa pools fixos (sem alocação por quadro); inimigos
+     removidos liberam geometrias e materiais próprios.
+   ===================================================================== */
+const JUICE = {
+  sling: { range: 5.5, perfect: 2.6, boost: 11, boostPerfect: 16, lift: 2.5, cd: 0.45, fovKick: 9, fovPerfect: 14 },
+  wall: { minSpeed: 7, keep: 1.0, up: 0.6, lateral: 0.25, time: 1.05, gScale: 0.3, stick: 6, jump: 9.5 },
+  slam: { minAlt: 2.0, speed: 28, radius: 6.5, elemMul: 1.45, stun: 1.3, dmg: 10, elemDmg: 22 },
+  ring: { R: 3.2, flightSpeed: 30, refill: true },
+  idealBand: [0.12, 0.55], // fração do alcance de aço em que o disparo rende mais (as linhas vibram)
+};
+const R12 = mulberry32(SEED ^ 0x12f00d);
+const J12 = {
+  pv: new V3(), lastWallSeen: -9, wr: { on: false, t: -9, n: new V3() }, slingT: -9, muteT: -9, slingReady: false,
+  slamReq: false, slam: false, slamY: 0, slamT: -9, kick: 0, lastSteel: -9, wasGround: true, airVy: 0,
+  guide: { on: false, to: new V3(), until: 0 }, ringMsgT: -9, lastType: '', stats: { slings: 0, perfect: 0, wallruns: 0, slams: 0, rings: 0, routes: 0, chords: 0, orbs: 0, launches: 0 },
+};
+const _jm2 = new THREE.Matrix4(), _j1 = new V3(), _j2 = new V3(), _j3 = new V3(), _j4 = new V3(), _jq = new THREE.Quaternion(), _jm = new THREE.Matrix4(), _js = new V3(1, 1, 1);
+const ballistic = (from, to, speedH, out, gs) => { // velocidade que leva "from" até "to" sob a gravidade do corpo
+  const dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, dh = Math.hypot(dx, dz), g = CFG.gravity * Math.max(gs, 0.05);
+  let t = clamp(dh / speedH, 0.5, 2.8);
+  for (let k = 0; k < 6; k++) { out.set(dx / t, dy / t + 0.5 * g * t, dz / t); if (out.length() <= CFG.maxSpeed * 0.98) break; t *= 1.15; }
+  return t;
+};
+function guideTo(to, t) { J12.guide.on = true; J12.guide.to.copy(to); J12.guide.until = simTime + t + 0.35; J12.guide.t0 = simTime; }
+
+// ---------- 0. efeitos: anéis de choque (pool) e sons novos ----------
+const SHOCK = Array.from({ length: 8 }, () => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+  m.visible = false; m.frustumCulled = false; scene.add(m);
+  return { m, t: 1, life: 0.5, r0: 1, r1: 6, col: new THREE.Color() };
+});
+let shockI = 0;
+function shockRing(pos, normal, r0, r1, life, hex, I = 1) {
+  const S = SHOCK[shockI++ % SHOCK.length];
+  S.m.position.copy(pos); S.m.quaternion.setFromUnitVectors(_j4.set(0, 0, 1), _j3.copy(normal).normalize());
+  S.t = 0; S.life = life; S.r0 = r0; S.r1 = r1; S.col.setHex(hex).multiplyScalar(I); S.m.visible = true;
+}
+function updateShocks(dt) {
+  for (const S of SHOCK) {
+    if (!S.m.visible) continue;
+    S.t += dt / S.life; if (S.t >= 1) { S.m.visible = false; continue; }
+    const e = 1 - (1 - S.t) ** 3, r = lerp(S.r0, S.r1, e); S.m.scale.set(r, r, r);
+    S.m.material.color.copy(S.col).multiplyScalar(1 - S.t); S.m.material.opacity = 1 - S.t;
+  }
+}
+const PENTA = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
+SoundEngine.prototype.sling = function (pos, perfect) {
+  if (!this.canPlay('sling', 0.1)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.tone(out, t, 'sine', 180, perfect ? 1400 : 900, 0.32, 0.01, 0.35);
+  this.tone(out, t + 0.02, 'triangle', 360, perfect ? 2200 : 1500, 0.12, 0.01, 0.3);
+  const f = this.burst(out, t, 0.45, 0.35, 'bandpass', 900, 1.2); f.frequency.exponentialRampToValueAtTime(4200, t + 0.4);
+};
+SoundEngine.prototype.slamStart = function () {
+  if (!this.canPlay('slamS', 0.2)) return;
+  const t = this.ctx.currentTime, out = this.spatial(null);
+  const f = this.burst(out, t, 0.6, 0.25, 'bandpass', 2600, 1.5); f.frequency.exponentialRampToValueAtTime(300, t + 0.55);
+};
+SoundEngine.prototype.slamBoom = function (pos, k) {
+  if (!this.canPlay('slamB', 0.15)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.tone(out, t, 'sine', 95, 32, 0.7 * Math.min(1.2, k), 0.005, 0.7);
+  this.burst(out, t, 0.5, 0.55, 'lowpass', 700, 0.7);
+  this.burst(out, t + 0.02, 0.18, 0.25, 'highpass', 3000, 0.7);
+};
+SoundEngine.prototype.ringPass = function (pos, step, last) {
+  if (!this.canPlay('ring', 0.08)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos), f = PENTA[step % PENTA.length];
+  this.tone(out, t, 'triangle', f, f, 0.22, 0.005, 0.5); this.tone(out, t + 0.06, 'sine', f * 1.5, f * 1.5, 0.14, 0.005, 0.6);
+  if (last) for (let k = 0; k < 4; k++) this.tone(out, t + 0.12 + k * 0.08, 'sine', f * [1, 1.25, 1.5, 2][k], f * [1, 1.25, 1.5, 2][k], 0.12, 0.01, 0.9);
+  const b = this.burst(out, t, 0.3, 0.2, 'bandpass', 1200, 1); b.frequency.exponentialRampToValueAtTime(5000, t + 0.28);
+};
+SoundEngine.prototype.resonance = function (pos, note) { // acorde maior espacial com ressonância longa
+  if (!this.canPlay('reso' + note, 0.3)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos), r = PENTA[note % 5] / 2;
+  [1, 1.25, 1.5, 2, 2.5].forEach((m, k) => {
+    this.tone(out, t + k * 0.035, 'sine', r * m, r * m * 1.002, 0.16 - k * 0.018, 0.004, 2.6 - k * 0.2);
+    this.tone(out, t + k * 0.035, 'triangle', r * m * 2, r * m * 2, 0.03, 0.004, 1.2);
+  });
+};
+SoundEngine.prototype.catapult = function (pos) {
+  if (!this.canPlay('cata', 0.3)) return;
+  const t = this.ctx.currentTime, out = this.spatial(pos);
+  this.tone(out, t, 'sawtooth', 120, 60, 0.12, 0.01, 0.25); this.burst(out, t, 0.4, 0.45, 'lowpass', 500, 0.8);
+  this.burst(out, t + 0.3, 0.25, 0.4, 'lowpass', 300, 0.8);
+};
+
+// ---------- 1. pré-passo do jogador: estilingue, corrida na parede, mergulho ----------
+function juicePreStep(b, dt, grounded, cond, wish) {
+  const now = simTime, st = player.steel, S = JUICE.sling, W = JUICE.wall;
+  if (st.power > 0.05) J12.lastSteel = now;
+  // ---- Estilingue: puxando uma âncora fixa, no ar, perto dela ----
+  J12.slingReady = false;
+  if (st.target && !st.target.body && st.dir === -1 && st.power > 0.15 && !grounded && now - J12.slingT > S.cd) {
+    const p = metalPoint(st.target, b.pos, _j1), d = p.distanceTo(b.pos);
+    if (d < S.range) {
+      J12.slingReady = true;
+      if (now - player.jumpPressed < 0.12) {
+        const perfect = d < S.perfect, sp = b.vel.length();
+        if (sp > 4) _j2.copy(b.vel).multiplyScalar(1 / sp); else _j2.subVectors(p, b.pos).normalize();
+        const v = Math.min(CFG.maxSpeed, Math.max(sp, 10) + (perfect ? S.boostPerfect : S.boost));
+        b.vel.copy(_j2).multiplyScalar(v); b.vel.y += perfect ? S.lift * 1.6 : S.lift;
+        player.jumpPressed = -9; J12.slingT = now; J12.muteT = now + 0.35; st.power = 0;
+        J12.kick += perfect ? S.fovPerfect : S.fovKick; addTrauma(perfect ? 0.3 : 0.18);
+        shockRing(b.pos, _j2, 0.6, perfect ? 7 : 5, 0.45, perfect ? 0xbfe4ff : 0x5aa8ff, perfect ? 3 : 2);
+        shockRing(_j3.copy(b.pos).addScaledVector(_j2, -1.2), _j2, 0.3, perfect ? 4 : 3, 0.35, 0xffffff, 1.5);
+        sound.sling(b.pos, perfect); J12.stats.slings++; if (perfect) J12.stats.perfect++;
+        toast(perfect ? `Estilingue perfeito! ${v.toFixed(0)} m/s` : `Estilingue! ${v.toFixed(0)} m/s`);
+      }
+    }
+  }
+  // ---- Corrida na parede: o impacto frontal vira impulso vertical/lateral ----
+  const touching = now - player.lastWall < 0.06 && Math.abs(player.lastWallN.y) < 0.5;
+  if (cond && touching && !grounded && now - J12.lastWallSeen > 0.2) {
+    const n = player.lastWallN, pv = J12.pv, vin = -pv.dot(n), hs = Math.hypot(pv.x, pv.z);
+    if (hs > W.minSpeed && vin > 1) {
+      _j2.copy(pv).addScaledVector(n, vin); _j2.y = 0; // componente tangencial (horizontal)
+      const tl = _j2.length(); if (tl > 0.01) _j2.multiplyScalar(1 / tl);
+      b.vel.copy(_j2).multiplyScalar(tl * W.keep + vin * W.lateral);
+      b.vel.y = Math.max(pv.y, 0) * 0.5 + vin * (tl < 2 ? 0.8 : W.up) + 3;
+      b.vel.addScaledVector(n, -0.6); // gruda levemente
+      J12.wr.on = true; J12.wr.t = now; J12.wr.n.copy(n); J12.stats.wallruns++;
+      sound.tick(b.pos); sound.grab(b.pos);
+      for (let k = 0; k < 14; k++) ePart(b.pos.x - n.x * player.radius, b.pos.y + (Math.random() - 0.5), b.pos.z - n.z * player.radius, n.x * 2 + (Math.random() - 0.5) * 3, Math.random() * 3, n.z * 2 + (Math.random() - 0.5) * 3, 0.5, 0.12, 0.7, 0.75, 0.9, 2);
+    }
+  }
+  if (touching) J12.lastWallSeen = now;
+  if (J12.wr.on) {
+    if (!cond || grounded || now - J12.wr.t > W.time || now - player.lastWall > 0.14) J12.wr.on = false;
+    else {
+      b.gScale = Math.min(b.gScale, W.gScale + (now - J12.wr.t) / W.time * 0.5); // gravidade volta aos poucos
+      b.force.addScaledVector(J12.wr.n, -b.mass * W.stick);
+      if (now - player.jumpPressed < 0.12) { // salto de parede durante a corrida (mantém a velocidade tangencial)
+        b.vel.addScaledVector(J12.wr.n, W.jump - Math.min(0, b.vel.dot(J12.wr.n))); b.vel.y = Math.max(b.vel.y, 0) + W.jump;
+        player.jumpPressed = -9; player.lastWall = -9; J12.wr.on = false; sound.jump(false); J12.kick += 4;
+        shockRing(b.pos, J12.wr.n, 0.4, 3, 0.35, 0x9fd0ff, 1.5);
+      }
+    }
+  }
+  // ---- Mergulho de Impacto (Q no ar) ----
+  if (J12.slamReq) {
+    J12.slamReq = false;
+    if (!J12.slam && !grounded && player.altitude > JUICE.slam.minAlt && !(b.wet > 0.3)) {
+      if (player.mode === 'mist') tryCondense();
+      if (player.mode === 'cond') {
+        J12.slam = true; J12.slamY = b.pos.y; J12.slamT = now; J12.wr.on = false; J12.guide.on = false;
+        b.vel.set(b.vel.x * 0.25, Math.min(b.vel.y, -JUICE.slam.speed), b.vel.z * 0.25);
+        sound.slamStart(); addTrauma(0.08); J12.kick -= 3;
+      }
+    }
+  }
+  if (J12.slam) { b.force.y -= b.mass * 40; if (b.vel.y > -JUICE.slam.speed * 0.8 && now - J12.slamT < 0.15) b.vel.y = -JUICE.slam.speed; b.force.addScaledVector(wish, b.mass * 6); }
+  // ---- voo guiado (anéis/catapultas): corrige suavemente rumo ao alvo ----
+  const G = J12.guide;
+  if (G.on) {
+    const left = G.until - now - 0.3;
+    if (left <= 0.05 || (grounded && now - G.t0 > 0.3) || J12.slam) G.on = false;
+    else { ballistic(b.pos, G.to, 1e9, _j2, b.gScale); const tt = Math.max(left, 0.25); _j2.set((G.to.x - b.pos.x) / tt, (G.to.y - b.pos.y) / tt + 0.5 * CFG.gravity * b.gScale * tt, (G.to.z - b.pos.z) / tt); b.vel.lerp(_j2, Math.min(1, 4 * dt)); }
+  }
+  J12.pv.copy(b.vel);
+}
+
+// ---------- 2. Anéis de Aceleração Alomântica (rotas aéreas por bioma) ----------
+const RINGS = { list: [], routes: [] };
+const ringOuter = new THREE.InstancedMesh(new THREE.TorusGeometry(JUICE.ring.R + 0.25, 0.3, 10, 40), steelMat(), 32);
+const ringInner = new THREE.InstancedMesh(new THREE.TorusGeometry(JUICE.ring.R - 0.05, 0.11, 6, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), 32);
+const ringStud = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.5, 0.34), steelMat(), 32 * 8);
+ringOuter.castShadow = true; ringStud.castShadow = true;
+function buildRings() {
+  const names = { plains: 'Rota da Planície', canyon: 'Rota dos Desfiladeiros', coast: 'Rota da Costa', volcano: 'Rota da Caldeira' };
+  for (const biome of BIOMES) {
+    let s = null;
+    for (let t = 0; t < 300 && !s; t++) { const x = (R12() - 0.5) * 480, z = (R12() - 0.5) * 480; if (WORLD.weights(x, z)[biome] > 0.7 && !WORLD.reserved(x, z, 30) && !inTower(x, z)) s = { x, z }; }
+    if (!s) continue;
+    let a = R12() * 6.28, x = s.x, z = s.z; const pts = [];
+    for (let k = 0; k < 6; k++) {
+      let hi = -1e9; for (const [dx, dz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) hi = Math.max(hi, H(x + dx, z + dz));
+      pts.push(new V3(x, Math.max(hi, SEA) + 8 + k * 1.3, z));
+      let ok = false;
+      for (let tr = 0; tr < 8 && !ok; tr++) {
+        const nx = x + Math.cos(a) * 34, nz = z + Math.sin(a) * 34;
+        if (Math.abs(nx) < 270 && Math.abs(nz) < 270 && !WORLD.reserved(nx, nz, 20) && !inTower(nx, nz) && WORLD.weights(nx, nz)[biome] > 0.25) { x = nx; z = nz; ok = true; }
+        else a += 1.1;
+      }
+      if (!ok) break;
+      a += (R12() - 0.5) * 0.8;
+    }
+    if (pts.length < 3) continue;
+    const route = { name: names[biome], biome, rings: [], t0: -1, best: Infinity, lastK: -9, dir: 1, done: 0, lastT: -99 };
+    pts.forEach((c, k) => {
+      const nxt = pts[Math.min(k + 1, pts.length - 1)], prv = pts[Math.max(k - 1, 0)];
+      const n = (k < pts.length - 1 ? _j1.subVectors(nxt, c) : _j1.subVectors(c, prv)).normalize().clone();
+      const i = RINGS.list.length, q = new THREE.Quaternion().setFromUnitVectors(_j2.set(0, 0, 1), n);
+      _jm.compose(c, q, _js); ringOuter.setMatrixAt(i, _jm); ringInner.setMatrixAt(i, _jm);
+      for (let j = 0; j < 8; j++) {
+        const aa = j / 8 * Math.PI * 2, qs = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(_j4.set(0, 0, 1), aa));
+        _j3.set(Math.cos(aa) * (JUICE.ring.R + 0.25), Math.sin(aa) * (JUICE.ring.R + 0.25), 0).applyQuaternion(q).add(c);
+        ringStud.setMatrixAt(i * 8 + j, _jm.compose(_j3, qs, _js));
+      }
+      const box = addStatic(c.x, c.y, c.z, 1.6, 1.6, 1.6, null, { invisible: true }); box.nocol = true;
+      addAnchor('Anel de Aceleração', box, PROXY11);
+      const R = { i, c, n, route, k, flash: 0, col: new THREE.Color() };
+      RINGS.list.push(R); route.rings.push(R);
+    });
+    RINGS.routes.push(route);
+  }
+  for (const im of [ringOuter, ringInner, ringStud]) { im.count = im === ringStud ? RINGS.list.length * 8 : RINGS.list.length; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); }
+  ringInner.setColorAt(0, _lc.setRGB(1, 1, 1));
+}
+function ringCross(b) { // chamado a cada passo de física: o corpo cruzou o plano de algum anel?
+  const now = simTime;
+  for (const R of RINGS.list) {
+    const dx = b.pos.x - R.c.x, dz = b.pos.z - R.c.z; if (dx * dx + dz * dz > 400) continue;
+    const s0 = _j1.subVectors(b.prev, R.c).dot(R.n), s1 = _j2.subVectors(b.pos, R.c).dot(R.n);
+    if ((s0 < 0) === (s1 < 0) || s0 === s1) continue;
+    const t = s0 / (s0 - s1); _j3.lerpVectors(b.prev, b.pos, t);
+    if (_j3.distanceTo(R.c) > JUICE.ring.R) continue;
+    if (now - J12.lastSteel > 0.8 && player.steel.power < 0.05) {
+      if (now - J12.ringMsgT > 4) { J12.ringMsgT = now; toast('Atravesse o anel empurrando ou puxando aço para ativá-lo'); }
+      continue;
+    }
+    activateRing(R, b, s1 > s0 ? 1 : -1);
+  }
+}
+function activateRing(R, b, dir) {
+  const now = simTime, route = R.route, rs = route.rings;
+  player.energy = GAME_CONFIG.energy.max; player.cohesion = 100;
+  R.flash = 1; J12.stats.rings++;
+  // progresso da rota (em qualquer sentido)
+  if (route.t0 < 0 || now - route.lastT > 12) { route.t0 = now; route.done = 0; route.dir = dir; }
+  route.lastT = now; route.lastK = R.k; route.done = (route.done || 0) + 1;
+  const nk = R.k + dir, nxt = rs[nk];
+  shockRing(R.c, R.n, JUICE.ring.R, JUICE.ring.R * 2.4, 0.5, 0x7fd8ff, 2.5);
+  J12.kick += 8; addTrauma(0.12);
+  const last = !nxt;
+  sound.ringPass(R.c, route.done, last);
+  if (player.steel.target && player.steel.target.box && player.steel.target.box.center.distanceToSquared(R.c) < 1) { player.steel.target = null; player.steel.locked = false; }
+  J12.muteT = now + 0.4;
+  if (nxt) {
+    _j4.copy(nxt.c).addScaledVector(nxt.n, -dir * 0.5);
+    const t = ballistic(b.pos, _j4, JUICE.ring.flightSpeed, b.vel, b.gScale); guideTo(_j4, t);
+    J12.stats.launches++;
+    toast(`${route.name} · anel ${route.done}/${rs.length} · energia recarregada`);
+  } else {
+    b.vel.addScaledVector(R.n, dir * 6); b.vel.y = Math.max(b.vel.y, 16);
+    const T = now - route.t0;
+    if (route.done >= rs.length) {
+      J12.stats.routes++; route.best = Math.min(route.best, T);
+      toast(`${route.name} completa! ${T.toFixed(1)} s · recorde ${route.best.toFixed(1)} s`); sound.levelUp();
+      for (const r of rs) r.flash = 1.6;
+    } else toast(`${route.name}: fim da rota (${route.done}/${rs.length} anéis)`);
+    route.t0 = -1; route.done = 0;
+  }
+}
+function renderRings(dt) {
+  const t = performance.now() / 1000, cp = player.body.pos;
+  for (const R of RINGS.list) {
+    R.flash = Math.max(0, R.flash - dt * 1.4);
+    const near = R.c.distanceToSquared(cp) < 90 * 90, active = R.route.t0 >= 0 && simTime - R.route.lastT < 12;
+    const isNext = active && R.route.rings[R.route.lastK + R.route.dir] === R;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4 + R.k * 0.8), base = near ? 1.8 + 0.8 * pulse : 1.0;
+    R.col.setRGB(0.25 * base, 0.62 * base, 1.6 * base);
+    if (isNext) R.col.setRGB(0.6 + pulse, 1.4 + pulse, 2.4 + pulse);
+    if (R.flash > 0) R.col.lerp(_lc.setRGB(4, 3.4, 1.6), Math.min(1, R.flash));
+    ringInner.setColorAt(R.i, R.col);
+  }
+  if (ringInner.instanceColor) ringInner.instanceColor.needsUpdate = true;
+}
+
+// ---------- 3. ilhas flutuantes, pêndulos gigantes e catapultas ----------
+const ISLAND_GEO = (() => {
+  const top = new THREE.CylinderGeometry(0.5, 0.46, 0.18, 12, 1); top.translate(0, 0.41, 0);
+  const cone = new THREE.ConeGeometry(0.46, 0.82, 12, 5); cone.rotateX(Math.PI); cone.translate(0, -0.09, 0);
+  displace(cone, (v) => { const k = 1 + 0.18 * (vn3(v.x * 6, v.y * 6, v.z * 6) - 0.5); v.x *= k; v.z *= k; });
+  const grass = new THREE.CylinderGeometry(0.505, 0.5, 0.04, 12, 1); grass.translate(0, 0.51, 0);
+  return merge11([{ g: cone, c: C11(0x8b7d6c) }, { g: top, c: C11(0xa79a86) }, { g: grass, c: C11(0x7f9a52) }]);
+})();
+const ISLANDS = [];
+function addIsland(x, y, z, size) { // y = topo
+  const m = new THREE.Mesh(ISLAND_GEO, stoneMat11); m.scale.set(size, size * 0.7, size); m.position.set(x, y - size * 0.7 * 0.53, z);
+  m.castShadow = m.receiveShadow = true; scene.add(m);
+  addStatic(x, y - 0.6, z, size * 0.78, 1.2, size * 0.78, null, { invisible: true, mu: 1 });
+  const I = { x, y, z, size, mesh: m }; ISLANDS.push(I); return I;
+}
+function spot12(biome, minW, w, test, tries = 200) {
+  for (let t = 0; t < tries; t++) {
+    const x = (R12() - 0.5) * 520, z = (R12() - 0.5) * 520;
+    if (WORLD.reserved(x, z, 26) || inTower(x, z) || WORLD.weights(x, z)[biome] < minW || waterAt(x, z)) continue;
+    const g = H(x, z);
+    if (FEAT.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 22) || geysers.some((q) => Math.hypot(q.x - x, q.z - z) < 12)) continue;
+    if (test && !test(x, z, g)) continue;
+    if (!freeSpot(x, z, w, g)) continue;
+    return { x, z, g };
+  }
+  return null;
+}
+const flat12 = (x, z, r) => { let lo = 1e9, hi = -1e9; for (let k = 0; k < 9; k++) { const a = k / 8 * Math.PI * 2, rr = k === 8 ? 0 : r; const h = H(x + Math.cos(a) * rr, z + Math.sin(a) * rr); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { lo, hi, d: hi - lo }; };
+// ---- pêndulos: bola de aço de 240 kg numa corrente de 11 m (restrição de distância) ----
+const PEND = [];
+const linkGeo12 = new THREE.TorusGeometry(0.22, 0.07, 5, 10), PEND_LINKS = 16;
+const pendLinks = new THREE.InstancedMesh(linkGeo12, steelMat(), 4 * PEND_LINKS); pendLinks.castShadow = true; pendLinks.count = 0; pendLinks.frustumCulled = false;
+function buildPendulum(biome) {
+  const L = 11, s = spot12(biome, 0.45, 8, (x, z) => flat12(x, z, 10).d < 2.6, 400); if (!s) return false;
+  const aA = R12() * 6.28, A = new V3(Math.cos(aA), 0, Math.sin(aA));
+  const P = new V3().crossVectors(A, UP).normalize(), g = flat12(s.x, s.z, 3).hi, pivot = new V3(s.x, g + 15.5, s.z);
+  for (const sg of [-1, 1]) { // pórtico de pedra
+    const px = s.x + P.x * sg * 3, pz = s.z + P.z * sg * 3, h = pivot.y + 0.8 - (H(px, pz) - 0.5);
+    const m = new THREE.Mesh(AssetFactory.block(), stoneMat11); m.scale.set(1.4, h, 1.4); m.position.set(px, H(px, pz) - 0.5 + h / 2, pz); m.castShadow = m.receiveShadow = true; scene.add(m);
+    addStatic(px, H(px, pz) - 0.5 + h / 2, pz, 1.4, h, 1.4, null, { invisible: true });
+  }
+  const beamM = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.7, 0.8), steelMat()); beamM.position.copy(pivot).y += 0.5; beamM.quaternion.setFromUnitVectors(_j1.set(1, 0, 0), P); beamM.castShadow = true; scene.add(beamM);
+  const bs = addStatic(pivot.x, pivot.y + 0.5, pivot.z, Math.abs(P.x) * 7.6 + 0.8, 0.7, Math.abs(P.z) * 7.6 + 0.8, null, { invisible: true });
+  addAnchor('Eixo do Pêndulo', bs, beamM);
+  const a0 = 0.6, ball = addMetalSphere('Bola do Pêndulo', pivot.x + A.x * Math.sin(a0) * L, pivot.y - Math.cos(a0) * L, pivot.z + A.z * Math.sin(a0) * L, 1.3, 240);
+  ball.drag = 0.004; ball.pend = true;
+  // ilha flutuante na direção do balanço: solte-se no ponto alto (braço/tentáculo) para alcançá-la
+  const side = R12() < 0.5 ? 1 : -1, ix = pivot.x + A.x * side * 19, iz = pivot.z + A.z * side * 19, iy = Math.max(pivot.y - 2, H(ix, iz) + 9);
+  const isl = addIsland(ix, iy, iz, 9); isl.away = Math.atan2(A.z * side, A.x * side);
+  PEND.push({ pivot, L, ball, A, island: isl, vT: Math.sqrt(2 * CFG.gravity * L * (1 - Math.cos(0.55))) });
+  return true;
+}
+function pendulumStep(dt) {
+  for (const P of PEND) {
+    const b = P.ball; if (b.asleep) continue;
+    _j1.subVectors(b.pos, P.pivot); const d = _j1.length();
+    if (d > P.L) { _j1.multiplyScalar(1 / d); b.pos.copy(P.pivot).addScaledVector(_j1, P.L); const vr = b.vel.dot(_j1); if (vr > 0) b.vel.addScaledVector(_j1, -vr); }
+    // mecanismo antigo: mantém um balanço mínimo (bombeia energia perto do ponto baixo)
+    if (b.pos.y < P.pivot.y - P.L * 0.985) {
+      const s = b.vel.dot(P.A), sg = Math.abs(s) < 0.3 ? 1 : Math.sign(s);
+      if (Math.abs(s) < P.vT) b.vel.addScaledVector(P.A, sg * Math.min(P.vT - Math.abs(s), 6 * dt));
+    }
+  }
+}
+function renderPendulums() {
+  let i = 0;
+  for (const P of PEND) {
+    const b = P.ball; _j1.subVectors(b.pos, P.pivot); const L = _j1.length(); _j1.multiplyScalar(1 / Math.max(L, 1e-3));
+    _jq.setFromUnitVectors(UP, _j1);
+    for (let k = 0; k < PEND_LINKS; k++, i++) {
+      const u = (k + 0.5) / PEND_LINKS * (L - 1.2); _j2.copy(P.pivot).addScaledVector(_j1, u);
+      _jm.makeRotationFromQuaternion(_jq).multiply(_jm2.makeRotationY((k & 1) * Math.PI / 2)).multiply(_jm2.makeRotationX(Math.PI / 2)); _jm.setPosition(_j2);
+      pendLinks.setMatrixAt(i, _jm);
+    }
+  }
+  pendLinks.count = i; pendLinks.instanceMatrix.needsUpdate = true;
+}
+// ---- catapultas: contrapeso de aço; empurre/puxe o contrapeso para disparar quem estiver na caçamba ----
+const CATS = [];
+function buildCatapult(biome) {
+  const s = spot12(biome, 0.55, 7, (x, z) => flat12(x, z, 8).d < 1.6); if (!s) return;
+  const a = R12() * 6.28, F = new V3(Math.cos(a), 0, Math.sin(a)), P = new V3().crossVectors(F, UP).normalize();
+  const g = flat12(s.x, s.z, 3).hi, axle = new V3(s.x, g + 3.2, s.z);
+  // ilha alvo à frente
+  const ix = s.x + F.x * 46, iz = s.z + F.z * 46, iy = Math.max(g + 15, H(ix, iz) + 10);
+  const isl = addIsland(ix, iy, iz, 10); isl.away = Math.atan2(F.z, F.x); // cristal no lado oposto ao da chegada
+  // pórtico (madeira) e braço articulado
+  const root = new THREE.Group(); root.position.copy(axle); _jm.makeBasis(F, UP, _j1.copy(F).cross(UP)); root.quaternion.setFromRotationMatrix(_jm); scene.add(root);
+  const wood = [], steel = [];
+  for (const sz of [-1.5, 1.5]) { wood.push({ g: new THREE.BoxGeometry(0.4, 3.9, 0.4), m: M4(-0.9, -1.4, sz, 0, 0, -0.3), c: C11(0x6f5038) }, { g: new THREE.BoxGeometry(0.4, 3.9, 0.4), m: M4(0.9, -1.4, sz, 0, 0, 0.3), c: C11(0x6f5038) }); }
+  wood.push({ g: new THREE.BoxGeometry(3.6, 0.3, 3.6), m: M4(0, -3.15, 0), c: C11(0x5e4630) });
+  steel.push({ g: new THREE.CylinderGeometry(0.22, 0.22, 3.6, 10), m: M4(0, 0, 0, Math.PI / 2), c: WHITE11 });
+  const frame = new THREE.Mesh(merge11(wood), woodMat11), axleM = new THREE.Mesh(merge11(steel), steelMat());
+  for (const m of [frame, axleM]) { m.castShadow = m.receiveShadow = true; root.add(m); }
+  const arm = new THREE.Group(); root.add(arm);
+  const armW = [{ g: new THREE.BoxGeometry(11.6, 0.42, 0.5), m: M4(-2.8, 0, 0), c: C11(0x7a5a3a) }, { g: new THREE.BoxGeometry(2.4, 0.5, 2.4), m: M4(-8.1, 0.1, 0), c: C11(0x6a4c30) }];
+  for (const sz of [-1.15, 1.15]) armW.push({ g: new THREE.BoxGeometry(2.4, 0.6, 0.12), m: M4(-8.1, 0.5, sz), c: C11(0x6a4c30) });
+  const armM = new THREE.Mesh(merge11(armW), woodMat11), cwMat = steelMat(), cw = new THREE.Mesh(AssetFactory.block(), cwMat);
+  cw.scale.set(1.9, 1.9, 1.9); cw.position.set(2.6, -0.6, 0); armM.castShadow = cw.castShadow = true; arm.add(armM, cw);
+  addStatic(s.x, g - 0.1 + 0.15, s.z, 3.6, 0.3, 3.6, null, { invisible: true });
+  const A0 = 0.36; arm.rotation.z = A0;
+  // caçamba (estática enquanto armada) e contrapeso (alvo de aço)
+  const bucketW = _j2.set(-8.1 * Math.cos(A0), -8.1 * Math.sin(A0) + 0.35, 0).applyQuaternion(root.quaternion).add(axle).clone();
+  const bucket = addStatic(bucketW.x, bucketW.y, bucketW.z, 2.4, 0.3, 2.4, null, { invisible: true, mu: 1 });
+  const cwW = _j3.set(2.6 * Math.cos(A0) + 0.6 * Math.sin(A0), 2.6 * Math.sin(A0) - 0.6 * Math.cos(A0), 0).applyQuaternion(root.quaternion).add(axle).clone();
+  const cwBox = addStatic(cwW.x, cwW.y, cwW.z, 1.9, 1.9, 1.9, null, { invisible: true }); cwBox.nocol = true;
+  addAnchor('Contrapeso da Catapulta', cwBox, cw);
+  const metal = metals[metals.length - 1];
+  CATS.push({ root, arm, A0, bucket, bucketY: bucket.center.y, bucketW, metal, island: isl, state: 'armed', t: 0, F, pos: axle });
+}
+function catapultStep(dt) {
+  const st = player.steel, now = simTime;
+  for (const C of CATS) {
+    if (C.state === 'armed') {
+      if (st.target === C.metal && st.power > 0.35) fireCatapult(C, 'aço');
+    } else {
+      C.t += dt;
+      if (C.state === 'fire') { const e = Math.min(1, C.t / 0.32); C.arm.rotation.z = lerp(C.A0, -1.95, 1 - (1 - e) ** 3); if (C.t > 1.1) { C.state = 'reload'; C.t = 0; } }
+      else { const e = Math.min(1, C.t / 2.6); C.arm.rotation.z = lerp(-1.95, C.A0, e * e * (3 - 2 * e)); if (e >= 1) { C.state = 'armed'; C.bucket.center.y = C.bucketY; } }
+    }
+  }
+  void now;
+}
+function inBucket(C, p, r = 0) { const B = C.bucket; return Math.abs(p.x - B.center.x) < 1.8 + r && Math.abs(p.z - B.center.z) < 1.8 + r && p.y > C.bucketY - 0.6 && p.y < C.bucketY + 3; }
+function fireCatapult(C, why) {
+  C.state = 'fire'; C.t = 0; C.bucket.center.y = C.bucketY - 1000;
+  _j4.set(C.island.x - C.F.x * 2.2, C.island.y + 1.4, C.island.z - C.F.z * 2.2); // borda próxima do topo (o cristal fica do outro lado)
+  let n = 0;
+  for (const b of bodies) {
+    if (b.ghost || b.static) continue;
+    if (!inBucket(C, b.pos, b.isPlayer ? 0.4 : 0)) continue;
+    const t = ballistic(b.pos, _j4, 24, b.vel, b.gScale); b.asleep = false; n++;
+    if (b.isPlayer) { guideTo(_j4, t); J12.kick += 12; addTrauma(0.35); J12.stats.launches++; toast('Catapulta! Rumo à ilha flutuante'); J12.muteT = simTime + 0.5; player.steel.target = null; player.steel.locked = false; }
+    else b.vel.x += (Math.random() - 0.5) * 2;
+  }
+  sound.catapult(C.pos); addTrauma(0.12);
+  if (!n && why === 'aço') toast('Catapulta disparada (vazia). Suba na caçamba e acione o contrapeso!');
+}
+
+// ---------- 4. Cristais de Ressonância Musical e caminhos de luz ----------
+const RES = [];
+const resGeo = (() => { const g = AssetFactory.crystals(17); g.computeBoundingBox(); return g; })();
+const lightPlat = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.28, 2.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.25, 2.4), transparent: true, opacity: 0.8, toneMapped: false, depthWrite: false }), 160);
+lightPlat.count = 0; lightPlat.frustumCulled = false;
+const orbMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.55, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), 24);
+orbMesh.count = 0; orbMesh.frustumCulled = false;
+const RES_HUE = [0.52, 0.78, 0.12, 0.92, 0.33, 0.6, 0.02, 0.45];
+function addResonance(x, y, z, idx) { // y = chão
+  const hue = RES_HUE[idx % RES_HUE.length], mtl = new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color().setHSL(hue, 0.7, 0.75), roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.88, emissive: new THREE.Color().setHSL(hue, 0.9, 0.5), emissiveIntensity: 0.6, envMapIntensity: 1.4 });
+  const m = new THREE.Mesh(resGeo, mtl); m.scale.setScalar(2.1); m.position.set(x, y - 0.1, z); m.castShadow = true; scene.add(m);
+  const box = addStatic(x, y + 1.3, z, 1.8, 2.6, 1.8, null, { invisible: true, mu: 0.4 });
+  const C = { pos: new V3(x, y + 1.4, z), box, mesh: m, mat: mtl, hue, note: idx, glow: 0, lastT: -9, was: false, revealed: false, plats: [], orb: null, col: new THREE.Color().setHSL(hue, 0.85, 0.6) };
+  // caminho secreto: plataformas de luz subindo até um Orbe de Ressonância
+  for (let tr = 0; tr < 10; tr++) {
+    const a = R12() * 6.28, dx = Math.cos(a), dz = Math.sin(a), end = new V3(x + dx * 18, y + 10, z + dz * 18);
+    let ok = true; const ps = [];
+    for (let k = 1; k <= 6; k++) { const u = k / 7, px = x + dx * 18 * u, pz = z + dz * 18 * u, py = y + 1.2 + 9 * u; if (H(px, pz) > py - 1.4 || !freeSpot(px, pz, 1.4, py - 0.5)) { ok = false; break; } ps.push(new V3(px, py, pz)); }
+    if (!ok || H(end.x, end.z) > end.y - 2) continue;
+    for (const p of ps) { const s = addStatic(p.x, p.y - 1000, p.z, 2.4, 0.28, 2.4, null, { invisible: true, mu: 1 }); C.plats.push({ p, s, i: lightPlat.count++, t: 0 }); }
+    C.orb = { p: end, i: orbMesh.count++, got: false };
+    break;
+  }
+  RES.push(C); return C;
+}
+function buildResonance() {
+  let idx = 0;
+  for (const I of ISLANDS) { const a = I.away ?? R12() * 6.28, r = I.size * 0.24; addResonance(I.x + Math.cos(a) * r, I.y, I.z + Math.sin(a) * r, idx++); }
+  // pontos altos: picos locais por bioma
+  const cand = [];
+  for (let k = 0; k < 2600; k++) {
+    const x = (R12() - 0.5) * 540, z = (R12() - 0.5) * 540, h = H(x, z);
+    if (WORLD.reserved(x, z, 20) || inTower(x, z) || waterAt(x, z) || h < SEA + 3) continue;
+    let ring = 0; for (let j = 0; j < 8; j++) { const a = j / 8 * Math.PI * 2; ring += H(x + Math.cos(a) * 14, z + Math.sin(a) * 14); }
+    const prom = h - ring / 8; if (prom > 3.5 && WORLD.slopeY(x, z) > 0.7) cand.push({ x, z, h, prom, b: WORLD.biomeAt(x, z) });
+  }
+  cand.sort((a, b) => b.prom - a.prom);
+  const per = {}, chosen = [];
+  for (const c of cand) { if ((per[c.b] || 0) >= 2 || chosen.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 70) || !freeSpot(c.x, c.z, 1.6, c.h)) continue; chosen.push(c); per[c.b] = (per[c.b] || 0) + 1; if (chosen.length >= 7) break; }
+  for (const c of chosen) addResonance(c.x, flat12(c.x, c.z, 0.8).lo, c.z, idx++);
+  for (const C of RES) for (const P of C.plats) lightPlat.setMatrixAt(P.i, _jm.makeScale(0, 0, 0));
+  for (const C of RES) if (C.orb) orbMesh.setMatrixAt(C.orb.i, _jm.makeScale(0, 0, 0));
+  scene.add(lightPlat, orbMesh);
+}
+function resonanceTouch(C, core) {
+  const B = C.box, ex = 0.45;
+  const inBox = (p, e) => Math.abs(p.x - B.center.x) < B.half.x + e && Math.abs(p.y - B.center.y) < B.half.y + e && Math.abs(p.z - B.center.z) < B.half.z + e;
+  if (inBox(core, player.radius + 0.25) && player.body.vel.length() > 2.5) return 'bruma';
+  for (const t of tents) if (t.on && !t.retract && t.age < 0.5 && inBox(t.anchor, ex)) return 'tentáculo';
+  for (const a of arms) if ((a.state === 'hold' || a.state === 'shoot') && inBox(a.point, ex)) return 'braço';
+  for (const b of bodies) if (b.metal && !b.isPlayer && !b.ghost && !b.asleep && b.vel.lengthSq() > 9 && inBox(b.pos, (b.r || Math.max(b.half ? b.half.x : 0.5, 0.5)) + 0.3)) return 'aço';
+  return null;
+}
+function updateResonance(dt, core) {
+  const now = simTime;
+  for (const C of RES) {
+    C.glow = Math.max(0, C.glow - dt * 0.8);
+    C.mat.emissiveIntensity = 0.6 + C.glow * 5 + 0.25 * Math.sin(now * 2 + C.note);
+    if (C.pos.distanceToSquared(core) > 35 * 35) { C.was = false; continue; }
+    const by = resonanceTouch(C, core), touched = !!by;
+    if (touched && !C.was && now - C.lastT > 0.5) strikeResonance(C, by);
+    C.was = touched;
+  }
+  // plataformas de luz surgindo; orbes girando
+  const t = performance.now() / 1000;
+  let dirtyP = false;
+  for (const C of RES) {
+    if (!C.revealed) continue;
+    for (const P of C.plats) {
+      if (P.t < 1) { P.t = Math.min(1, P.t + dt * 1.6); dirtyP = true; }
+      const k = clamp(P.t * 1.2 - P.i % 7 * 0.05, 0, 1), y = P.p.y + Math.sin(t * 1.5 + P.i) * 0.04;
+      lightPlat.setMatrixAt(P.i, _jm.compose(_j1.set(P.p.x, y, P.p.z), _jq.identity(), _j2.set(k, 1, k))); dirtyP = true;
+    }
+    const O = C.orb;
+    if (O && !O.got) {
+      orbMesh.setMatrixAt(O.i, _jm.compose(_j1.copy(O.p).setY(O.p.y + Math.sin(t * 2) * 0.25), _jq.setFromEuler(_me.set(t, t * 0.7, 0)), _j2.setScalar(1 + 0.1 * Math.sin(t * 5))));
+      orbMesh.setColorAt(O.i, _lc.copy(C.col).multiplyScalar(2.4 + Math.sin(t * 4)));
+      if (O.p.distanceToSquared(core) < 3.2) {
+        O.got = true; orbMesh.setMatrixAt(O.i, _jm.makeScale(0, 0, 0)); J12.stats.orbs++;
+        player.energy = GAME_CONFIG.energy.max; player.cohesion = 100;
+        const tot = RES.filter((c) => c.orb).length;
+        toast(`Orbe de Ressonância ${J12.stats.orbs}/${tot} · coesão e energia no máximo`); sound.absorb();
+        shockRing(O.p, UP, 0.5, 6, 0.6, 0xffffff, 3);
+        for (let k = 0; k < 40; k++) { const a = Math.random() * 6.28, s = 2 + Math.random() * 5; ePart(O.p.x, O.p.y, O.p.z, Math.cos(a) * s, (Math.random() - 0.3) * 5, Math.sin(a) * s, 0.9, 0.16, C.col.r * 2, C.col.g * 2, C.col.b * 2, -1); }
+      }
+      orbMesh.instanceMatrix.needsUpdate = true; if (orbMesh.instanceColor) orbMesh.instanceColor.needsUpdate = true;
+    }
+  }
+  if (dirtyP) lightPlat.instanceMatrix.needsUpdate = true;
+  lightPlat.material.opacity = 0.7 + 0.15 * Math.sin(t * 2);
+}
+function strikeResonance(C, by) {
+  C.lastT = simTime; C.glow = 1; J12.stats.chords++;
+  sound.resonance(C.pos, C.note); shockRing(C.pos, UP, 1, 7, 0.9, C.col.getHex(), 2.5);
+  for (let k = 0; k < 28; k++) { const a = Math.random() * 6.28, s = 1.5 + Math.random() * 3; ePart(C.pos.x, C.pos.y + Math.random() * 1.5, C.pos.z, Math.cos(a) * s, 1 + Math.random() * 3, Math.sin(a) * s, 1.1, 0.12, C.col.r * 1.8, C.col.g * 1.8, C.col.b * 1.8, -0.5); }
+  if (!C.revealed && C.plats.length) {
+    C.revealed = true;
+    for (const P of C.plats) { P.s.center.y = P.p.y; P.t = 0; }
+    toast(`Cristal de Ressonância (${by}): um caminho de luz se revelou!`);
+  } else toast(`Acorde de ressonância (${by})`);
+}
+
+// ---------- 5. pós-passo: restrições dos pêndulos, anéis, pouso e mergulho ----------
+function juicePostStep(dt) {
+  pendulumStep(dt);
+  const b = player.body, now = simTime;
+  ringCross(b);
+  if (!b.grounded) J12.airVy = Math.min(J12.airVy, b.vel.y);
+  const ground = b.grounded;
+  if (J12.slam && (ground || b.wet > 0.3 || (now - J12.slamT > 0.2 && b.vel.y > -3))) slamImpact(b);
+  if (ground && !J12.wasGround) landFx(b, -J12.airVy);
+  if (ground) J12.airVy = 0;
+  J12.wasGround = ground;
+}
+const BIOME_DUST = { plains: [0.62, 0.66, 0.48], canyon: [0.78, 0.66, 0.5], coast: [0.82, 0.78, 0.66], volcano: [0.32, 0.27, 0.25] };
+function landFx(b, v) {
+  if (v < 6) return;
+  const n = Math.min(40, Math.floor(6 + v * 1.4)), c = BIOME_DUST[WORLD.biomeAt(b.pos.x, b.pos.z)] || BIOME_DUST.plains, y = b.pos.y - player.radius + 0.1;
+  for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + Math.random() * 0.3, s = 1.5 + v * 0.18 * Math.random(); ePart(b.pos.x + Math.cos(a) * player.radius, y, b.pos.z + Math.sin(a) * player.radius, Math.cos(a) * s, 0.4 + Math.random() * v * 0.06, Math.sin(a) * s, 0.5 + Math.random() * 0.4, 0.16 + v * 0.008, c[0], c[1], c[2], 1.5); }
+  if (v > 13) { shockRing(_j1.set(b.pos.x, y, b.pos.z), UP, 0.4, 2 + v * 0.12, 0.35, 0xd8d2c4, 0.6); addTrauma(Math.min(0.25, (v - 13) * 0.02)); }
+}
+function slamImpact(b) {
+  J12.slam = false; J12.stats.slams++;
+  const at = _j1.set(b.pos.x, b.pos.y - player.radius, b.pos.z), fall = Math.max(0, J12.slamY - b.pos.y), Sm = JUICE.slam;
+  const elem = STATE.mistType === 'territa' || STATE.mistType === 'volcanita', k = 1 + clamp(fall / 12, 0, 1.5), R = Sm.radius * k * (elem ? Sm.elemMul : 1);
+  if (b.wet > 0.3) { sound.splash(24, at); for (let q = 0; q < 50; q++) { const a = Math.random() * 6.28, s = 2 + Math.random() * 6; ePart(at.x, SEA, at.z, Math.cos(a) * s, 4 + Math.random() * 6, Math.sin(a) * s, 0.9, 0.18, 0.75, 0.88, 0.95, 9); } return; }
+  for (const o of bodies) {
+    if (o.isPlayer || o.ghost) continue;
+    const dx = o.pos.x - at.x, dz = o.pos.z - at.z, dy = o.pos.y - at.y, d = Math.hypot(dx, dz);
+    if (d > R || Math.abs(dy) > 4) continue;
+    const f = 1 - d / R, dv = Math.min(16, 900 / o.mass) * f * k;
+    _j2.set(dx, 0, dz); if (d > 1e-3) _j2.multiplyScalar(1 / d); _j2.y = 0.8;
+    o.vel.addScaledVector(_j2, dv); o.asleep = false;
+    const e = o.enemy;
+    if (e && !e.dead) {
+      e.stun = Math.max(e.stun, Sm.stun * (0.6 + f) * (elem ? 1.5 : 1)); e.offBal = Math.max(e.offBal || 0, 1.2);
+      hurtEnemy(e, (elem ? Sm.elemDmg : Sm.dmg) * f * k, 'onda de choque');
+    }
+  }
+  if (STATE.mistType === 'territa') groundPound(at, b.mass * Sm.speed * 4); // a Territa racha estruturas
+  const col = STATE.mistType === 'volcanita' ? [1.6, 0.55, 0.12] : STATE.mistType === 'territa' ? [0.9, 0.62, 0.3] : BIOME_DUST[WORLD.biomeAt(at.x, at.z)] || BIOME_DUST.plains;
+  for (let q = 0; q < 70; q++) { const a = Math.random() * 6.28, s = 4 + Math.random() * R * 1.1; ePart(at.x + Math.cos(a) * 0.8, at.y + 0.2, at.z + Math.sin(a) * 0.8, Math.cos(a) * s, 0.8 + Math.random() * 3, Math.sin(a) * s, 0.6 + Math.random() * 0.5, 0.25 + Math.random() * 0.2, col[0], col[1], col[2], 2); }
+  shockRing(_j3.copy(at).setY(at.y + 0.15), UP, 0.5, R, 0.55, STATE.mistType === 'volcanita' ? 0xff7a2a : 0xe8f0ff, elem ? 3 : 1.8);
+  shockRing(_j3.copy(at).setY(at.y + 0.3), UP, 0.3, R * 0.6, 0.4, 0xffffff, 1.2);
+  sound.slamBoom(at, k); addTrauma(Math.min(0.75, 0.35 + 0.15 * k)); J12.kick -= 6;
+  b.vel.y = 4.5; player.lastGround = simTime;
+  if (simTime - (J12.slamMsgT || -9) > 2) { J12.slamMsgT = simTime; toast(elem ? 'Mergulho de Impacto amplificado!' : 'Mergulho de Impacto!'); }
+}
+
+// ---------- 6. feedback: setas de energia nas linhas e cordas vibrando no alcance ideal ----------
+const ARROWS = 10;
+const arrowMesh = new THREE.InstancedMesh((() => { const g = new THREE.ConeGeometry(0.11, 0.34, 6); return g; })(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }), ARROWS);
+arrowMesh.frustumCulled = false; arrowMesh.count = 0; scene.add(arrowMesh);
+let arrowPh = 0;
+const STRINGS = 6, SSEG = 18;
+const strPos = new Float32Array(STRINGS * SSEG * 6), strCol = new Float32Array(STRINGS * SSEG * 8);
+const strGeo = new THREE.BufferGeometry(); strGeo.setAttribute('position', new THREE.BufferAttribute(strPos, 3)); strGeo.setAttribute('color', new THREE.BufferAttribute(strCol, 4));
+const strings = new THREE.LineSegments(strGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
+strings.frustumCulled = false; scene.add(strings);
+const _sCand = new Array(STRINGS).fill(null), _sD = new Float32Array(STRINGS);
+function steelFeedback(dt, core) {
+  const st = player.steel, tg = st.target, t = performance.now() / 1000;
+  // setas: correm do jogador ao metal (empurrar) ou do metal ao jogador (puxar)
+  if (tg && st.power > 0.02) {
+    const p = metalPoint(tg, core, _j1); _j2.subVectors(p, core); const L = _j2.length(); _j2.multiplyScalar(1 / Math.max(L, 1e-3));
+    const push = st.dir > 0; arrowPh = (arrowPh + dt * (0.6 + 1.6 * st.power) * 9 / Math.max(L, 3)) % 1;
+    _jq.setFromUnitVectors(UP, _j3.copy(_j2).multiplyScalar(push ? 1 : -1));
+    const n = Math.min(ARROWS, Math.max(3, Math.round(L / 2.2)));
+    for (let i = 0; i < n; i++) {
+      let u = (i / n + arrowPh) % 1; if (!push) u = 1 - u;
+      const s = 0.7 + 0.6 * st.power * Math.sin(u * Math.PI);
+      arrowMesh.setMatrixAt(i, _jm.compose(_j4.copy(core).addScaledVector(_j2, 0.8 + (L - 1.6) * u), _jq, _j1.set(s, s, s)));
+    }
+    arrowMesh.count = n; arrowMesh.instanceMatrix.needsUpdate = true;
+    arrowMesh.material.color.setRGB(push ? 0.5 : 0.25, push ? 1.3 : 0.6, push ? 2.6 : 2.8).multiplyScalar(0.6 + 0.8 * st.power);
+  } else arrowMesh.count = 0;
+  // cordas vibrando: metais no alcance ideal (os 6 mais próximos + o alvo)
+  const lo = CFG.steelRange * JUICE.idealBand[0], hi = CFG.steelRange * JUICE.idealBand[1];
+  for (let k = 0; k < STRINGS; k++) { _sCand[k] = null; _sD[k] = 1e9; }
+  for (const m of metals) {
+    if (m.dist < lo || m.dist > hi) continue;
+    let w = m === tg ? -1 : m.dist; // o alvo vem primeiro
+    for (let k = 0; k < STRINGS; k++) if (w < _sD[k]) { for (let j = STRINGS - 1; j > k; j--) { _sD[j] = _sD[j - 1]; _sCand[j] = _sCand[j - 1]; } _sD[k] = w; _sCand[k] = m; break; }
+  }
+  camera.getWorldDirection(_j4); _j3.crossVectors(_j4, UP).normalize();
+  let s = 0, ideal = false;
+  for (let k = 0; k < STRINGS; k++) {
+    const m = _sCand[k]; if (!m) continue;
+    const isT = m === tg; if (isT) ideal = true;
+    const p = isT ? metalPoint(m, core, _j1) : (m.body ? _j1.copy(m.body.pos) : closestOnBox(core, m.box.center, m.box.half, _j1));
+    const amp = (isT ? 0.1 + 0.12 * st.power : 0.05) * (1 - Math.abs((m.dist - (lo + hi) / 2) / ((hi - lo) / 2)) * 0.5), I = isT ? 0.75 : 0.32, ph = t * 46 + k * 1.7;
+    for (let j = 0; j < SSEG; j++) {
+      const u0 = j / SSEG, u1 = (j + 1) / SSEG, o6 = (s * SSEG + j) * 6, o8 = (s * SSEG + j) * 8;
+      const w0 = Math.sin(u0 * Math.PI * 3) * Math.sin(ph) * amp * Math.sin(u0 * Math.PI), w1 = Math.sin(u1 * Math.PI * 3) * Math.sin(ph) * amp * Math.sin(u1 * Math.PI);
+      strPos[o6] = lerp(core.x, p.x, u0) + _j3.x * w0; strPos[o6 + 1] = lerp(core.y, p.y, u0) + w0 * 0.6; strPos[o6 + 2] = lerp(core.z, p.z, u0) + _j3.z * w0;
+      strPos[o6 + 3] = lerp(core.x, p.x, u1) + _j3.x * w1; strPos[o6 + 4] = lerp(core.y, p.y, u1) + w1 * 0.6; strPos[o6 + 5] = lerp(core.z, p.z, u1) + _j3.z * w1;
+      strCol[o8] = 0.4; strCol[o8 + 1] = 0.9; strCol[o8 + 2] = 2.2; strCol[o8 + 3] = I; strCol[o8 + 4] = 0.4; strCol[o8 + 5] = 0.9; strCol[o8 + 6] = 2.2; strCol[o8 + 7] = I;
+    }
+    s++;
+  }
+  strGeo.setDrawRange(0, s * SSEG * 2); strGeo.attributes.position.needsUpdate = true; strGeo.attributes.color.needsUpdate = true;
+  strings.visible = s > 0 && started;
+  ui.ret.classList.toggle('ideal12', ideal);
+}
+
+// ---------- 7. partículas de deslize, troca de elemento e rastros ----------
+const ELEM_COL = { bruma: [0.7, 0.8, 1.2], territa: [1.2, 0.75, 0.3], marinha: [0.3, 1.1, 1.3], volcanita: [1.6, 0.5, 0.12] };
+function juiceParticles(dt, core) {
+  const b = player.body, now = simTime, sp = b.vel.length();
+  if (now - player.lastSlide < 0.1 && sp > 3 && Math.random() < 0.8) { // poeira de deslize
+    const c = BIOME_DUST[WORLD.biomeAt(b.pos.x, b.pos.z)] || BIOME_DUST.plains;
+    for (let k = 0; k < 2; k++) ePart(b.pos.x - b.vel.x * 0.05 + (Math.random() - 0.5) * 0.6, b.pos.y - player.radius + 0.1, b.pos.z - b.vel.z * 0.05 + (Math.random() - 0.5) * 0.6, -b.vel.x * 0.15 + (Math.random() - 0.5), 0.6 + Math.random(), -b.vel.z * 0.15 + (Math.random() - 0.5), 0.6, 0.18, c[0], c[1], c[2], 0.5);
+  }
+  if (J12.slam || J12.wr.on || (sp > 24 && now - J12.slingT < 1.2)) { // rastro de meteoro / corrida / estilingue
+    const C = ELEM_COL[STATE.mistType] || ELEM_COL.bruma, h = J12.slam ? 1.6 : 1;
+    for (let k = 0; k < 3; k++) ePart(core.x + (Math.random() - 0.5) * 0.5, core.y + (Math.random() - 0.5) * 0.5, core.z + (Math.random() - 0.5) * 0.5, -b.vel.x * 0.05, -b.vel.y * 0.05, -b.vel.z * 0.05, 0.35, 0.2 * h, C[0] * h, C[1] * h, C[2] * h, 0);
+  }
+  if (J12.lastType !== STATE.mistType) { // troca de bruma: espiral e anel na cor do elemento
+    if (J12.lastType) {
+      const C = ELEM_COL[STATE.mistType] || ELEM_COL.bruma;
+      for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 6, r = 0.4 + k / 48 * 1.2; ePart(core.x + Math.cos(a) * r, core.y - 0.6 + k / 48 * 2, core.z + Math.sin(a) * r, -Math.sin(a) * 3, 1.5, Math.cos(a) * 3, 0.7, 0.14, C[0] * 1.5, C[1] * 1.5, C[2] * 1.5, -0.5); }
+      shockRing(_j1.copy(core).setY(core.y - player.radius * 0.6), UP, 0.3, 3.2, 0.5, new THREE.Color(C[0] / 1.6, C[1] / 1.6, C[2] / 1.6).getHex(), 2.2);
+    }
+    J12.lastType = STATE.mistType;
+  }
+}
+
+// ---------- 8. HUD: dica de estilingue e progresso das rotas ----------
+const juiceCue = document.getElementById('juiceCue');
+let cueTxt = '';
+function updateJuiceHud() {
+  let txt = '';
+  if (J12.slingReady) txt = '<kbd>Espaço</kbd> Estilingue!';
+  else if (J12.slam) txt = 'Mergulho de Impacto';
+  else for (const r of RINGS.routes) if (r.t0 >= 0 && simTime - r.lastT < 6) { txt = `${r.name} · ${r.done}/${r.rings.length} · ${(simTime - r.t0).toFixed(1)} s`; break; }
+  if (txt !== cueTxt) { cueTxt = txt; juiceCue.innerHTML = txt; juiceCue.classList.toggle('on', !!txt); juiceCue.classList.toggle('hot', J12.slingReady); }
+}
+
+// ---------- 9. memória: inimigos removidos liberam GPU ----------
+const _disposeKeep = new Set();
+function disposeEnemyGpu(e) {
+  const keep = _disposeKeep; keep.clear();
+  for (const k in matCache) keep.add(matCache[k]);
+  keep.add(leather11); if (typeof OBSID_MAT !== 'undefined') keep.add(OBSID_MAT);
+  e.group.traverse((o) => {
+    if (o.geometry && o.geometry !== BOX1) o.geometry.dispose();
+    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of ms) if (!keep.has(m)) m.dispose();
+  });
+  for (const s of [e.icon, e.hpBg, e.hpFill]) if (s && s.material) s.material.dispose();
+  e.group.clear(); e.rag = null;
+}
+
+// ---------- 10. montagem e laço ----------
+buildRings();
+for (const b of ['plains', 'canyon', 'coast']) if (!buildPendulum(b)) buildPendulum(b === 'coast' ? 'volcano' : 'plains'); // a costa é estreita: cai para outro bioma
+scene.add(pendLinks);
+for (const b of ['plains', 'volcano']) buildCatapult(b);
+buildResonance();
+buildStaticGrid();
+addEventListener('keydown', (e) => { if (e.code === 'KeyQ' && !e.repeat && playing) J12.slamReq = true; });
+Object.assign(HINTS, {
+  juice: ['Parkour alomântico', 'Puxe uma âncora no ar e aperte <kbd>Espaço</kbd> ao passar por ela: Estilingue. Bata numa parede correndo para subir por ela. No ar, <kbd>Q</kbd> é o Mergulho de Impacto.'],
+  rings: ['Anéis de Aceleração', 'Atravesse empurrando ou puxando aço: o anel recarrega a energia e te lança ao próximo da rota.'],
+});
+function updateStage12(dt) {
+  const core = renderCore;
+  updateShocks(dt); renderRings(dt); renderPendulums(); catapultStep(dt);
+  if (started) { updateResonance(dt, core); steelFeedback(dt, core); juiceParticles(dt, core); updateJuiceHud(); }
+  J12.kick *= Math.exp(-3.2 * dt);
+  if (started && simTime > 6) { hint('juice'); if (RINGS.list.some((R) => R.c.distanceToSquared(core) < 50 * 50)) hint('rings'); }
+}
+
+/* =====================================================================
    12. LAÇO PRINCIPAL
    ===================================================================== */
 const renderCore = new V3();
@@ -7790,6 +8496,7 @@ function frame(now) {
   updateHints(playing ? dt : 0);
   updateStage10(dt); // Etapa 10: tempestade, áudio 3D + trilha, minimapa, HUD da zona
   updateStage11(dt); // Etapa 11: grama, luz por bioma, raios de sol, cristais
+  updateStage12(dt); // Etapa 12: anéis, pêndulos, catapultas, ressonância, feedback de aço
   // áudio: camadas contínuas seguem o estado do jogador
   if (sound.ready) {
     const st = player.steel;
@@ -7816,7 +8523,7 @@ addEventListener('resize', onResize); onResize();
 window.BRUMA = { STATE, GAME_CONFIG, WORLD, FIELD, FEAT, H, geysers, equipMist, get parts() { return PARTS.count; }, player, metals, bodies, camState, CFG, hinges, arms, doors, buttons, CHECKPOINTS, course, OBJ,
   enemies, evo, essences, sound, stats, showSummary, get trauma() { return trauma; }, get fallen() { return fallen; }, startPlay, applyLevel, killEnemy, hurtEnemy, steelShard, damagePlayer, whipHit, freeArm,
   get lever() { return lever; }, get bridge() { return bridge; }, get cp() { return cpIndex; }, set cp(i) { cpIndex = i; },
-  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; }, get simTime() { return simTime; }, PHYS9, DESTR, critical, whipRelease, groundPound, STORM, stormWall, stormStart, stormEnd, music, MM, GSET, applyGfxSettings, SHORE, GFX, MIST_U, hemi, sun, scene, renderer, A11, GRASS, AssetFactory, ANAT, LIT, godPass, enemies };
+  shootArm, releaseArm, resetPuzzles, reticleHit, clickWillGrab, camera, respawn, setArmLen: (v) => { armLen = v; }, setGrab: (v) => { grabMode = v; }, staticsNear, QM, OBELISKS, MONOLITHS, HUD, toggleGuide, BRAINS, get guideOpen() { return guideOpen; }, SH, cycleMist, get worldCp() { return worldCp; }, mouse, get playing() { return playing; }, get simTime() { return simTime; }, PHYS9, DESTR, critical, whipRelease, groundPound, STORM, stormWall, stormStart, stormEnd, music, MM, GSET, applyGfxSettings, SHORE, GFX, MIST_U, hemi, sun, scene, renderer, A11, GRASS, AssetFactory, ANAT, LIT, godPass, enemies, J12, JUICE, RINGS, PEND, CATS, RES, ISLANDS, fireCatapult, activateRing, SHOCK, removeEnemy };
 applyLevel(1, false);
 $('goBtn').addEventListener('click', startPlay);
 document.getElementById('goBtn').textContent = 'JOGAR';

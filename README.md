@@ -31,6 +31,8 @@ Outros parâmetros de URL:
 | Shift (segurar) | dispersar em bruma (10 kg) |
 | Espaço | salto / impulso de bruma |
 | E / Q (segurar) | compactar (140 kg; 300 kg no nível 3) / aliviar até 25 kg |
+| Q (no ar) | Mergulho de Impacto: queda de meteoro + onda de choque |
+| Espaço (puxando âncora, perto dela) | Estilingue: impulso extra (perfeito a < 2,6 m) |
 | F ou botão do meio | travar alvo metálico |
 | R | reiniciar fase no último checkpoint (mantém o nível de evolução) |
 | T | reiniciar puzzles |
@@ -263,5 +265,22 @@ Outros parâmetros de URL:
     - raios de sol e de luar em pós-processamento (opção "Raios de luz" no menu, só na qualidade alta);
     - poeira que cintila contra a luz;
     - sombras suaves (PCFSoftShadowMap).
+
+- **Etapa 12 — Fluidez:** game feel, parkour alomântico e brinquedos físicos pelo mapa. Os parâmetros ficam em `JUICE`.
+  - **Parkour alomântico:**
+    - **Estilingue:** puxando uma âncora fixa no ar, aperte Espaço ao passar a menos de 5,5 m dela. Você ganha +11 m/s, ou +16 m/s no "perfeito" (a menos de 2,6 m), com anel sônico, FOV que abre e um tremor leve. Uma dica azul pulsa abaixo da retícula na janela certa.
+    - **Corrida na parede:** batendo numa parede ou rocha a mais de 7 m/s, o impacto frontal vira impulso para cima e para o lado, sem perder a velocidade tangencial. A gravidade cai por cerca de 1 s e Espaço salta da parede mantendo o embalo.
+    - **Mergulho de Impacto:** Q no ar (acima de 2 m) faz a bruma cair como um meteoro. No chão, uma onda de choque arremessa objetos leves e atordoa e fere inimigos. Com Territa ou Volcanita, o raio e o dano aumentam, e a Territa ainda racha estruturas.
+  - **Brinquedos físicos:**
+    - **Anéis de Aceleração:** 4 rotas aéreas de 6 anéis, uma por bioma. Atravessar um anel empurrando ou puxando aço recarrega energia e coesão e lança você, em voo guiado, até o próximo anel. Cada rota tem cronômetro e recorde. Os anéis também são âncoras de aço.
+    - **Pêndulos gigantes:** bola de aço de 240 kg numa corrente de 11 m (restrição de distância na física), mantida em movimento por um mecanismo antigo. Empurre ou puxe a bola, pendure-se com braços ou tentáculos e solte-se no alto para alcançar a ilha flutuante.
+    - **Catapultas:** suba na caçamba e empurre ou puxe o contrapeso de aço. O braço articulado dispara e lança você (e objetos na caçamba) até uma ilha flutuante.
+    - **Cristais de Ressonância:** ficam nas ilhas e nos picos de cada bioma. Bater neles com o corpo, um tentáculo, um braço ou um metal em movimento toca um acorde maior espacial (HRTF) e revela, de vez, um caminho de plataformas de luz até um Orbe de Ressonância, que enche coesão e energia.
+  - **Feedback sensorial:**
+    - setas de energia correm pela linha do alvo: do jogador ao metal ao empurrar, do metal ao jogador ao puxar;
+    - os metais no alcance ideal (12–55% do alcance) ganham linhas que vibram como cordas, e a retícula pulsa quando o alvo está nessa faixa;
+    - câmera sem trancos: a distância se ajusta suavemente ao atravessar grades e ao trocar de bruma, e a transição ao entrar na água ficou mais lenta;
+    - partículas de pouso (poeira na cor do bioma, proporcional à queda), deslize, rastro de meteoro e de estilingue, e espiral com anel na cor do elemento ao trocar de bruma.
+  - **Memória:** efeitos em pools fixos, sem alocação por quadro. Inimigos removidos liberam as geometrias e os materiais próprios na GPU.
 
 Os parâmetros de "game feel" ficam em `GAME_CONFIG` (física em `CFG`). No console do navegador, `BRUMA.CFG` e `BRUMA.GAME_CONFIG` permitem ajustá-los ao vivo.
