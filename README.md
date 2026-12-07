@@ -240,4 +240,28 @@ Outros parâmetros de URL:
     - `SoundService` para o áudio 3D e a trilha;
     - o fluxo de uma partida de Battle Royale com o servidor como autoridade.
 
+- **Etapa 11 — Forma & Luz:** modelos procedurais, vegetação viva, anatomia da bruma e iluminação cinematográfica. Tudo é gerado em código, sem arquivos de modelo, e quase tudo é desenhado com `InstancedMesh` (uma draw call por tipo).
+  - **AssetFactory:** fábrica de geometrias compostas, com cor por vértice e desgaste por ruído. As caixas de colisão do gerador não mudaram: só a aparência foi trocada.
+    - **Planície:** pilares góticos canelados (inteiros ou partidos) com anel de ferro no topo (âncora clara para puxar), arcos de pedra, estátuas antigas corroídas com musgo e arbustos que balançam ao vento.
+    - **Desfiladeiros:** estalactites sob os arcos de rocha, campos de estalagmites, aglomerados de cristais âmbar translúcidos (as 2 luzes pontuais seguem os cristais mais próximos) e vigas de mineração com travessa de aço (âncora).
+    - **Costa:** corais ramificados bioluminescentes (brilham mais à noite), algas que ondulam e naufrágios com casco, costelas, mastro, vela rasgada e âncoras de ferro reais no fundo do mar (ótimas para impulsos subaquáticos).
+    - **Caldeira:** colunas de basalto hexagonais e rochas com fissuras incandescentes (shader), bigornas de aço gigantes junto às forjas, chaminés, 4 rios de lava animados descendo a encosta e correntes suspensas sobre a lava (alvo de aço).
+    - Rochas, vigas em I, veios de ferro cristalinos, deques de tábuas, a bigorna, os destroços e as plataformas flutuantes ganharam modelos próprios.
+  - **Grama na GPU:** 14 000 tufos que acompanham a câmera. A altura e a máscara do bioma vêm de uma textura, o vento sopra em rajadas e a bruma afasta a grama ao passar.
+  - **Anatomia da bruma:**
+    - dois anéis orbitais de fumaça densa;
+    - cinco filamentos com física Verlet que flutuam atrás do movimento, como capa ou cauda;
+    - olhos/núcleos de energia que piscam e mudam de forma com a bruma: redondos (Bruma), losangos afiados (Territa), fluidos com halo (Água Marinha) e crepitantes (Volcanita).
+  - **Inimigos articulados:**
+    - couraça torneada, ombreiras em domo, elmo com visor em fenda que brilha (HDR, alimenta o bloom), tabardo e cinto;
+    - pernas com grevas de aço e botas;
+    - escudo-torre com bossa e reforços no bruto;
+    - lança com lâmina em folha.
+    - Todo o aço do jogo ganhou uma borda azul (Fresnel), então o que pode ser puxado se lê de longe.
+  - **Iluminação:**
+    - tons do céu, do chão e do sol por bioma, com transição suave ao cruzar fronteiras;
+    - raios de sol e de luar em pós-processamento (opção "Raios de luz" no menu, só na qualidade alta);
+    - poeira que cintila contra a luz;
+    - sombras suaves (PCFSoftShadowMap).
+
 Os parâmetros de "game feel" ficam em `GAME_CONFIG` (física em `CFG`). No console do navegador, `BRUMA.CFG` e `BRUMA.GAME_CONFIG` permitem ajustá-los ao vivo.
