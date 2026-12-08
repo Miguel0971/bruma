@@ -1,0 +1,30 @@
+{
+  "name": "Bruma",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Modules": {
+        "$path": "src/ReplicatedStorage/Modules"
+      },
+      "Remotes": {
+        "$className": "Folder",
+        "SwitchMistType": { "$className": "RemoteEvent" },
+        "AlomancyImpulse": { "$className": "RemoteEvent" },
+        "TendrilAction": { "$className": "RemoteEvent" },
+        "MistStateChanged": { "$className": "RemoteEvent" }
+      }
+    },
+    "ServerScriptService": {
+      "CharacterManager": {
+        "$path": "src/ServerScriptService/CharacterManager.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "MistController": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/MistController.client.luau"
+        }
+      }
+    }
+  }
+}
